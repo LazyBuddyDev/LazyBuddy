@@ -5,7 +5,7 @@
   import Switch from './Switch.svelte';import MediaControls from './MediaControls.svelte';
   import {danmakuTimeline,DANMAKU_DURATION_MS,type Danmaku} from './hongguo';
   import {coverPixels,watchedLabel,filterFavorites,loginPending,adjacent,message,qualityLabels,favoriteValue,playbackDetails,playerPreferences,type CoverData,type Account,type Item,type Playback} from './hongguo';
-  let {active,showing,accountOnly,generation=0,notice,settingsChange}: {active:boolean;showing:boolean;accountOnly:boolean;generation?:number;notice:(text:string)=>void;settingsChange:(settings:boolean)=>void}=$props();
+  let {active,showing,accountOnly,generation=0,notice,settingsChange}: {active:boolean;showing:boolean;accountOnly:boolean;generation?:number;notice:(text:string,error?:boolean)=>void;settingsChange:(settings:boolean)=>void}=$props();
   function savedPlayer(){try{return playerPreferences(JSON.parse(localStorage.getItem('lazybuddy.hongguo.player')??'null'));}catch{return playerPreferences(null);}}
   const saved=savedPlayer();let defaultFavorites=$state(saved.favorites);
   let account=$state<Account>({state:'idle',name:''});let signedOut=false;
@@ -76,7 +76,7 @@
         danmakuItems=danmakuTimeline(data.items??[]);
         if(!danmakuItems.length)notice('本集暂无弹幕');
       }catch{
-        if(!cancelled&&active&&live&&danmakuEnabled&&session===danmakuSession)notice('弹幕加载失败');
+        if(!cancelled&&active&&live&&danmakuEnabled&&session===danmakuSession)notice('弹幕加载失败',true);
       }
     }
     untrack(()=>void pollDanmaku());
@@ -93,8 +93,8 @@
     notice(value?'红果直连已开启':'红果已恢复跟随系统代理');await activate();
   }
   const valid=(ticket:number)=>live&&active&&ticket===epoch;
-  function warn(error:unknown){const value=String(error);if(!/stale_|inactive_|页面已暂停/.test(value))notice(message(error));}
-  function playerError(error:unknown,stage:string){notice(playbackDetails(error,{title:selected?.title??'当前短剧',episode,quality:requestedQuality,direct,stage}));}
+  function warn(error:unknown){const value=String(error);if(!/stale_|inactive_|页面已暂停/.test(value))notice(message(error),true);}
+  function playerError(error:unknown,stage:string){notice(playbackDetails(error,{title:selected?.title??'当前短剧',episode,quality:requestedQuality,direct,stage}),true);}
   function stopFrames(){if(video&&frame!==undefined)video.cancelVideoFrameCallback(frame);frame=undefined;}
   function frames(){
     stopFrames();const ticket=epoch;
@@ -113,7 +113,7 @@
     if(lease===undefined||!duration||watched<=0)return;
     if(selected)history={...history,[selected.id]:{episode,time:watched}};
     const data=await raw<Playback>('playback.checkpoint',{session:lease,position:watched,duration,final});
-    if(data.progress_error)notice('观看进度保存失败');
+    if(data.progress_error)notice('观看进度保存失败',true);
   }
   function detach(){danmakuSession=undefined;seeking=null;resetBoost();cancelMetadata?.();stopFrames();frameTarget=null;playing=false;if(video){video.pause();video.removeAttribute('src');video.load();}source=undefined;}
   export async function suspend(retain=false){
@@ -155,7 +155,7 @@
       const data=await raw<Account>('account.restore');if(!valid(ticket))return;
       signedOut=data.state==='idle'&&!data.error;account=data;
       if(data.state!=='signed_in'){favorites=[];favoritesReady=false;coverCache.clear();coverEpoch++;}
-      if(data.state==='signed_in')await signedIn(ticket);else if(data.error)notice(message(data.error));else notice('红果账号未登录');
+      if(data.state==='signed_in')await signedIn(ticket);else if(data.error)notice(message(data.error),true);else notice('红果账号未登录');
     }catch(error){if(valid(ticket)){lease=undefined;if(mode==='player')playbackError=true;warn(error);}}finally{if(valid(ticket))busy=false;}
   }
   $effect(()=>{const enabled=active;const retain=showing&&!accountOnly;untrack(()=>{if(enabled){void activate();}else{void suspend(retain);}});});
@@ -163,8 +163,8 @@
   function acceptAccount(data:Account){
     account={...account,...data};
     if(data.history)history=data.history;
-    if(data.sync_error)notice('观看记录同步失败，已保留本地记录');
-    if(data.favorites_error)notice(message(data.favorites_error));
+    if(data.sync_error)notice('观看记录同步失败，已保留本地记录',true);
+    if(data.favorites_error)notice(message(data.favorites_error),true);
     if(favoritesPending&&data.operation!=='pending'){
       if(!data.favorites_error&&data.favorites){favorites=data.favorites;favoritesReady=true;favoritesRevision++;}
       favoritesPending=false;
@@ -192,7 +192,7 @@
         if(syncAfterFavorites&&!favoritesPending&&data.operation!=='pending'){syncAfterFavorites=false;await syncProgress();return;}
         if(previous!=='signed_in'&&data.state==='signed_in')await signedIn(ticket);
         if(loginPending(data.state)||data.operation==='pending')poll(ticket);
-        else if(data.error)notice(message(data.error));
+        else if(data.error)notice(message(data.error),true);
       }catch(error){if(valid(ticket))warn(error);}
     },1000);
   }

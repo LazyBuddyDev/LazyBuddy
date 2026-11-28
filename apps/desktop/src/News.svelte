@@ -4,14 +4,14 @@
   import {untrack} from 'svelte';
   import Icon from './Icon.svelte';import Switch from './Switch.svelte';
   import {ordered,batches,refreshSources,badgeLabel,sourceFailure,type SourceReply,type Source,type Story,type Preferences} from './news';
-  let {active,settings,generation,notice,settingsChange,cardOpacity,setCardOpacity}:{active:boolean;settings:boolean;generation:number;notice:(value:string)=>void;settingsChange:(settings:boolean)=>void;cardOpacity:number;setCardOpacity:(value:number)=>void}=$props();
+  let {active,settings,generation,notice,settingsChange,cardOpacity,setCardOpacity}:{active:boolean;settings:boolean;generation:number;notice:(value:string,error?:boolean)=>void;settingsChange:(settings:boolean)=>void;cardOpacity:number;setCardOpacity:(value:number)=>void}=$props();
   let sources=$state<Source[]>([]);let cache=$state<Record<string,{stories:Story[];updated_ms:number}>>({});
   let preferences=$state<Preferences>({auto_refresh:true,refresh_minutes:5,followed:[],hidden:[],order:[],default_followed:false});
   let followed=$state(false);let ready=false;let refreshing=$state<string[]>([]);let allRefreshing=$state(false);let epoch=0;let pending=$state(0);let sourcePending=$state<string[]>([]);let saving=Promise.resolve();
   let direct=$state(localStorage.getItem('lazybuddy.news.direct')!=='false');
   const call=<T,>(method:string,args:Record<string,unknown>={})=>invoke<T>('news_call',{method,args,generation,direct});
   const valid=(ticket:number)=>active&&ticket===epoch;
-  function warn(error:unknown){if(!/inactive_|stale_/.test(String(error)))notice(`新闻请求失败：${error}`);}
+  function warn(error:unknown){if(!/inactive_|stale_/.test(String(error)))notice(`新闻请求失败：${error}`,true);}
   async function refresh(force=true,sourceId?:string){
     if(!active||settings||(allRefreshing&&sourceId===undefined)||(sourceId!==undefined&&refreshing.includes(sourceId)))return;
     const ticket=epoch;
@@ -26,7 +26,7 @@
       try{
         const rows=await call<SourceReply[]>('fetch',{sources:group});
         if(!valid(ticket))return;
-        for(const row of rows){if(row.ok)cache[row.id]=row;else notice(sourceFailure(row,sources));}
+        for(const row of rows){if(row.ok)cache[row.id]=row;else notice(sourceFailure(row,sources),true);}
       }finally{if(valid(ticket))refreshing=refreshing.filter(id=>!group.includes(id));}
     }}catch(error){if(valid(ticket))warn(error);}finally{if(valid(ticket)&&sourceId===undefined)allRefreshing=false;}
   }

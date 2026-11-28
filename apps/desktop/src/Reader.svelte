@@ -3,7 +3,7 @@
   import {tick,untrack,onDestroy} from 'svelte';
   import Icon from './Icon.svelte';
   import {readerSourceName,onlineSources,hasChapterTitle,pageSize,pageStart,progressLabel,readerError,matchOffsets,wrapMatch,markedRuns,visibleAnchor,restoreAnchor,viewportStep,pageOffset,type Position,type Entry,type Book,type Block,type ReadingPreferences,type OnlinePage,type OnlineEntry,type OnlineBook} from './reader';
-  let {active,showing,settings,generation,notice,settingsChange}:{active:boolean;showing:boolean;settings:boolean;generation:number;notice:(text:string)=>void;settingsChange:(settings:boolean)=>void}=$props();
+  let {active,showing,settings,generation,notice,settingsChange}:{active:boolean;showing:boolean;settings:boolean;generation:number;notice:(text:string,error?:boolean)=>void;settingsChange:(settings:boolean)=>void}=$props();
   const collectionLimit=40;
   type CollectionPage={entries:Entry[];total:number;last_book?:string|null};
   type Collection={page:CollectionPage;start:number;query:string;revision:number};
@@ -58,7 +58,7 @@
     const result=await invoke<T>('reader_call',{method,args,generation:ticket.generation});
     if(!valid(ticket))throw Error('stale_reader_reply');return result;
   }
-  function report(error:unknown,ticket=lease(),context=''){if(valid(ticket)){failure=(context?`${context}：`:'')+readerError(error);notice(failure);}}
+  function report(error:unknown,ticket=lease(),context=''){if(valid(ticket)){failure=(context?`${context}：`:'')+readerError(error);notice(failure,true);}}
   function atCollection(){return active&&!settings&&!online&&!book;}
   async function collectionPage(method:string,start:number,limit:number,ticket:ReturnType<typeof lease>,query?:string){
     const page=await call<CollectionPage>(method,{start,limit,...(query===undefined?{}:{query})},ticket);
@@ -105,7 +105,7 @@
         collections[key]={page,start:offset,query,revision:readRevision};
         await restoreCollectionScroll(ticket);
       }
-    }catch(error){if(valid(ticket)&&key===collectionKey&&query===collectionQuery()){listError=readerError(error);notice(listError);}}
+    }catch(error){if(valid(ticket)&&key===collectionKey&&query===collectionQuery()){listError=readerError(error);notice(listError,true);}}
     finally{if(valid(ticket)){listBusy=false;const refresh=refreshQueued;refreshQueued=false;if(query!==collectionQuery())scheduleFilter();else if(refresh&&collections[key]?.revision!==revision[key]&&!listError)void list(ticket);}}
   }
   async function restoreCollectionScroll(ticket:ReturnType<typeof lease>){
@@ -375,7 +375,7 @@
       const result=await onlineRequest<OnlinePage>('online.search',{source:searchSource,query:term,cursor},ticket);if(!result)return;
       onlineHistory=action==='search'?[]:action==='next'?[...onlineHistory,onlinePage!.cursor]:onlineHistory.slice(0,-1);
       onlineTerm=term;onlinePage=result;onlineScrollTop=0;await tick();if(valid(ticket)&&onlineScroll)onlineScroll.scrollTop=0;
-    }catch(error){if(valid(ticket)){onlineError=readerError(error);notice(onlineError);}}finally{if(valid(ticket))onlineSearching=false;}
+    }catch(error){if(valid(ticket)){onlineError=readerError(error);notice(onlineError,true);}}finally{if(valid(ticket))onlineSearching=false;}
   }
   async function onlineRequest<T>(method:'online.search'|'online.detail'|'online.chapter',args:Record<string,unknown>,ticket:ReturnType<typeof lease>):Promise<T|undefined>{
     onlineTicket=ticket;
@@ -405,7 +405,7 @@
     if(!online||!active||settings||onlineSearching||onlineOpening)return;
     const ticket=lease();detailFromShelf=false;onlineSelection=entry;onlineDetail=undefined;selectedMembership=undefined;directoryPage=0;detailScrollTop=0;onlineOpening=true;onlineError='';
     try{const detail=await onlineRequest<OnlineBook>('online.detail',{source:onlinePage?.source??searchSource,book_id:entry.id},ticket);if(detail&&valid(ticket)){onlineDetail=detail;await lookupMembership(detail.source,detail.id,ticket);}}
-    catch(error){if(valid(ticket)){onlineError=readerError(error);notice(onlineError);}}finally{if(valid(ticket))onlineOpening=false;}
+    catch(error){if(valid(ticket)){onlineError=readerError(error);notice(onlineError,true);}}finally{if(valid(ticket))onlineOpening=false;}
   }
   async function backOnline(){
     if(onlineTicket)onlineTicket.cancelled=true;
@@ -423,7 +423,7 @@
       if(!membershipAvailable)return;
       loading=true;onlineError='';
       try{entry=(await call<{book:Entry}>('online.open',{source:onlineDetail.source,book_id:onlineDetail.id},ticket)).book;}
-      catch(error){if(valid(ticket)){onlineError=readerError(error);notice(onlineError);}return;}
+      catch(error){if(valid(ticket)){onlineError=readerError(error);notice(onlineError,true);}return;}
       finally{if(valid(ticket))loading=false;}
     }
     if(entry&&valid(ticket))await open(entry,chapter);
@@ -439,7 +439,7 @@
     try{
       const updated=entry?await changeFavorite(entry.id,false,ticket):(await call<{book:Entry}>('library.add',{source,book_id:sourceId},ticket)).book;
       if(valid(ticket)&&onlineDetail?.source===source&&onlineSelection?.id===sourceId){selectedMembership=entry?null:updated;notice(entry?'已移出书架':'已加入书架');}
-    }catch(error){if(valid(ticket)&&onlineSelection?.id===sourceId){onlineError=readerError(error);notice(onlineError);}}finally{if(valid(ticket))adding=false;}
+    }catch(error){if(valid(ticket)&&onlineSelection?.id===sourceId){onlineError=readerError(error);notice(onlineError,true);}}finally{if(valid(ticket))adding=false;}
   }
   async function toggleReadingFavorite(){
     if(!book||adding)return;
@@ -473,8 +473,8 @@
         const message=status.status==='complete'?(status.result?.restored?'已重新加入书架':status.result?.duplicate?'已在书架':'已导入'):(status.error?readerError(status.error):'已取消');
         results.push(`${name}：${message}`);
       }
-      if(results.length)notice([`导入完成：成功 ${imported} 本，已存在 ${duplicates} 本，失败 ${failed} 本`,...results].join('\n'));
-    }catch(error){if(valid(ticket)){failure=readerError(error);notice([`导入未完成：${failure}`,...results].join('\n'));}}finally{if(valid(ticket)&&run===importRun){importing=false;revision.shelf++;await list(ticket);}}
+      if(results.length)notice([`导入完成：成功 ${imported} 本，已存在 ${duplicates} 本，失败 ${failed} 本`,...results].join('\n'),failed>0);
+    }catch(error){if(valid(ticket)){failure=readerError(error);notice([`导入未完成：${failure}`,...results].join('\n'),true);}}finally{if(valid(ticket)&&run===importRun){importing=false;revision.shelf++;await list(ticket);}}
   }
   async function remove(entry:Entry){
     const ticket=lease();revision.shelf++;revision.history++;
