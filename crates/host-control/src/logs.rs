@@ -267,7 +267,16 @@ fn archive(directory: &Path, path: &Path, stamp: &str, size: u64) -> io::Result<
 // Project only the public diagnostic schema. Never log arbitrary API replies/resources.
 fn diagnostic(value: &Value) -> Value {
     let mut result = serde_json::Map::new();
-    for key in ["event", "stage", "mode", "quality", "exception_type"] {
+    for key in [
+        "event",
+        "stage",
+        "mode",
+        "quality",
+        "exception_type",
+        "stack_origin",
+        "kind",
+        "phase",
+    ] {
         if let Some(text) = value[key]
             .as_str()
             .filter(|s| s.len() <= 80 && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'))
@@ -385,10 +394,39 @@ pub fn api_error(module: &str, method: &str, code: &str, details: &Value, contex
         serde_json::json!({"接口":method,"错误码":code,"诊断":diagnostic(details),"请求":request_context(&context)}),
     );
 }
+fn reply_failure(reply: &Value) -> Option<(&str, &Value)> {
+    let failure = if reply["ok"] == false {
+        &reply["error"]
+    } else if reply["data"]["status"] == "failed" {
+        &reply["data"]
+    } else {
+        return None;
+    };
+    let code = failure["code"]
+        .as_str()
+        .or_else(|| failure["error"].as_str())
+        .unwrap_or("service_failed");
+    let code = if code.len() <= 80
+        && !code.is_empty()
+        && code.bytes().all(|c| c.is_ascii_lowercase() || c == b'_')
+    {
+        code
+    } else {
+        "service_failed"
+    };
+    Some((code, &failure["diagnostic"]))
+}
+/// Both direct failures and completed asynchronous jobs share this diagnostic boundary.
+#[track_caller]
+pub fn service_reply(module: &str, method: &str, reply: &Value, context: Value) {
+    if let Some((code, details)) = reply_failure(reply) {
+        api_error(module, method, code, details, context);
+    }
+}
 /// Return the same bounded diagnostic text that was recorded, for error copying.
 #[track_caller]
-pub fn frontend_error(module: &str, stack: &Value) -> String {
-    let value = serde_json::json!({"错误码":"frontend_error","前端":diagnostic(&serde_json::json!({"stack":stack}))});
+pub fn frontend_error(module: &str, stack: &Value, browser_code: Option<u8>) -> String {
+    let value = serde_json::json!({"错误码":"frontend_error","前端":diagnostic(&serde_json::json!({"stack":stack,"browser_code":browser_code}))});
     let text = format_record(
         module,
         "frontend_error",
@@ -401,10 +439,17 @@ pub fn frontend_error(module: &str, stack: &Value) -> String {
 }
 fn request_context(value: &Value) -> Value {
     let mut result = serde_json::Map::new();
-    for key in ["id", "elapsed_ms", "epoch", "generation"] {
+    for key in ["id", "elapsed_ms", "epoch", "generation", "job"] {
         if let Some(n) = value[key].as_u64() {
             result.insert(key.into(), Value::from(n));
         }
+    }
+    if let Some(source) = value["source"].as_str().filter(|s| {
+        s.len() <= 64
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+    }) {
+        result.insert("source".into(), Value::from(source));
     }
     if let Some(direct) = value["direct"].as_bool() {
         result.insert("direct".into(), Value::from(direct));
@@ -586,6 +631,22 @@ fn append_unlocked(directory: &Path, text: &str, sync: bool) -> io::Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn direct_and_async_failures_keep_diagnostics_but_success_is_quiet() {
+        let detail = json!({"stack_origin":"error_boundary","stack":[{"file":"worker.rs","function":"run","line":42,"locals":"SECRET"}]});
+        for reply in [
+            json!({"ok":false,"error":{"code":"parse_failed","diagnostic":detail}}),
+            json!({"ok":true,"data":{"status":"failed","error":"parse_failed","diagnostic":detail}}),
+        ] {
+            let (code, raw) = reply_failure(&reply).unwrap();
+            assert_eq!(code, "parse_failed");
+            let safe = diagnostic(raw);
+            assert_eq!(safe["stack"][0]["line"], 42);
+            assert_eq!(safe["stack_origin"], "error_boundary");
+            assert!(!safe.to_string().contains("SECRET"));
+        }
+        assert!(reply_failure(&json!({"ok":true,"data":{"status":"pending"}})).is_none());
+    }
     #[test]
     fn errors_always_include_a_host_stack_without_environment_opt_in() {
         let text = format_record(

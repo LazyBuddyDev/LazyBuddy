@@ -403,6 +403,7 @@ pub async fn playback_call(
         data["error"]
             .as_str()
             .or_else(|| data["progress_error"].as_str())
+            .or_else(|| data["sync_error"].as_str())
             .or_else(|| data["favorites_error"].as_str())
             .or_else(|| {
                 data["diagnostic"]["event"]

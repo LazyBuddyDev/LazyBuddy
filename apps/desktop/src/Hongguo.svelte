@@ -113,7 +113,7 @@
     if(lease===undefined||!duration||watched<=0)return;
     if(selected)history={...history,[selected.id]:{episode,time:watched}};
     const data=await raw<Playback>('playback.checkpoint',{session:lease,position:watched,duration,final});
-    if(data.progress_error)notice('观看进度保存失败',true);
+    if(data.progress_error)notice(message(data.progress_error),true);
   }
   function detach(){danmakuSession=undefined;seeking=null;resetBoost();cancelMetadata?.();stopFrames();frameTarget=null;playing=false;if(video){video.pause();video.removeAttribute('src');video.load();}source=undefined;}
   export async function suspend(retain=false){

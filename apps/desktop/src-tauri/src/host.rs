@@ -145,6 +145,40 @@ impl State {
 fn failure(error: impl ToString) -> String {
     error.to_string()
 }
+fn news_diagnostic(row: &Value) -> Value {
+    let mut detail = if row["error"]["diagnostic"].is_object() {
+        row["error"]["diagnostic"].clone()
+    } else if row["diagnostic"].is_object() {
+        row["diagnostic"].clone()
+    } else {
+        json!({})
+    };
+    let tokens = row["error"]["detail"]
+        .as_str()
+        .or_else(|| detail["detail"].as_str())
+        .unwrap_or("")
+        .to_owned();
+    for token in tokens.split_whitespace() {
+        let Some((key, value)) = token.split_once('=') else {
+            continue;
+        };
+        if key == "status" {
+            if let Ok(status) = value.parse::<u16>() {
+                if (100..=599).contains(&status) {
+                    detail["http_status"] = json!(status);
+                }
+            }
+        } else if matches!(key, "stage" | "kind" | "phase")
+            && value.len() <= 64
+            && value
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        {
+            detail[key] = json!(value);
+        }
+    }
+    detail
+}
 pub fn features(
     installed: &[lazybuddy_module_contract::Manifest],
     catalog: Option<&Catalog>,
@@ -433,6 +467,18 @@ pub async fn news_call(
     {
         return Err("stale_news_reply".into());
     }
+    let context = json!({"id":request_id,"generation":generation,"direct":direct,"elapsed_ms":began.elapsed().as_millis() as u64});
+    let logged = json!({"ok":reply["ok"],"error":{"code":reply["error"]["code"],"diagnostic":news_diagnostic(&reply)}});
+    lazybuddy_host_control::logs::service_reply("news", &method, &logged, context.clone());
+    if reply["diagnostic"].is_object() && reply["warning"].is_string() {
+        lazybuddy_host_control::logs::api_error(
+            "news",
+            &method,
+            "state_save_failed",
+            &news_diagnostic(&reply),
+            context.clone(),
+        );
+    }
     if reply["ok"] != true {
         return Err(reply["error"]["code"]
             .as_str()
@@ -446,25 +492,10 @@ pub async fn news_call(
             .flatten()
             .filter(|row| row["ok"] == false)
         {
-            // Retain only diagnostic tokens, never arbitrary service messages or URLs.
-            let detail = row["error"]["detail"].as_str().unwrap_or("");
-            let fields: serde_json::Map<String, Value> = detail
-                .split_whitespace()
-                .filter_map(|part| {
-                    let (key, value) = part.split_once('=')?;
-                    (matches!(key, "stage" | "kind" | "status" | "phase")
-                        && value.len() <= 64
-                        && value
-                            .bytes()
-                            .all(|c| c.is_ascii_alphanumeric() || c == b'_'))
-                    .then(|| (key.into(), json!(value)))
-                })
-                .collect();
-            lazybuddy_host_control::logs::record(
-                "news",
-                "source_failed",
-                json!({"source":row["id"],"diagnostic":fields,"request_id":request_id,"generation":generation,"direct":direct,"elapsed_ms":began.elapsed().as_millis()}),
-            );
+            let mut context = context.clone();
+            context["source"] = row["id"].clone();
+            let logged = json!({"ok":false,"error":{"code":row["error"]["code"],"diagnostic":news_diagnostic(row)}});
+            lazybuddy_host_control::logs::service_reply("news", &method, &logged, context);
         }
     }
     Ok(reply["data"].clone())
@@ -669,6 +700,16 @@ pub fn start(app: tauri::AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn news_frames_do_not_replace_http_timeout_context() {
+        let row = json!({"error":{"detail":"stage=request kind=timeout status=503 phase=body cookie=SECRET","diagnostic":{"stack_origin":"error_boundary","stack":[{"file":"feeds.rs","function":"fetch","line":123}]}}});
+        let value = news_diagnostic(&row);
+        assert_eq!(value["http_status"], 503);
+        assert_eq!(value["kind"], "timeout");
+        assert_eq!(value["phase"], "body");
+        assert_eq!(value["stack"][0]["line"], 123);
+        assert!(!value.to_string().contains("SECRET"));
+    }
     #[test]
     fn hidden_and_other_settings_cannot_fetch_news() {
         let mut model = crate::Model::default();

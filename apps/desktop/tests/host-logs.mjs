@@ -35,8 +35,8 @@ async function quit(){
 try{
  const page=await start();
  const invoke=(command,args={})=>page.evaluate(([command,args])=>window.__TAURI_INTERNALS__.invoke(command,args),[command,args]);
- const diagnostic=await invoke('frontend_error',{module:'hongguo',stack:[{file:'App.svelte',function:'setNotice',line:25,locals:'SECRET'}]});
- assert.match(diagnostic,/宿主记录堆栈/);assert.match(diagnostic,/前端位置：App.svelte:25/);assert.ok(!diagnostic.includes('SECRET'));
+ const diagnostic=await invoke('frontend_error',{module:'hongguo',browserCode:3,stack:[{file:'App.svelte',function:'setNotice',line:25,locals:'SECRET'}]});
+ assert.match(diagnostic,/browser_code：3/);assert.match(diagnostic,/宿主记录堆栈/);assert.match(diagnostic,/前端位置：App.svelte:25/);assert.ok(!diagnostic.includes('SECRET'));
  const invalid=await invoke('frontend_error',{module:'SECRET',stack:[]}).then(()=>'',String);assert.match(invalid,/invalid_error_stack$/);
  const view=await invoke('transition',{root:'hongguo',section:'content',visible:true,accountPage:false});
  const failure=await invoke('playback_call',{method:'playback.status',args:{},direct:true,generation:view.generation}).then(()=>'',String);

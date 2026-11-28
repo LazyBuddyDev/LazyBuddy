@@ -83,6 +83,8 @@ impl State {
         args: Value,
         generation: Option<u64>,
     ) -> Result<Value, String> {
+        let request_id = lazybuddy_host_control::logs::next_id();
+        let began = std::time::Instant::now();
         let request = json!({"version":1,"id":"web-reader","method":method,"args":args});
         let result = if let Some(generation) = generation {
             let pending = {
@@ -111,18 +113,21 @@ impl State {
             if let Some(session) = self.session.lock().unwrap().take() {
                 session.stop();
             }
+            lazybuddy_host_control::logs::api_error("reader",method,"reader_disconnected",&Value::Null,json!({"id":request_id,"generation":generation,"elapsed_ms":began.elapsed().as_millis() as u64}));
             "reader_disconnected".to_owned()
         })?;
+        lazybuddy_host_control::logs::service_reply(
+            "reader",
+            method,
+            &reply,
+            json!({"id":request_id,"generation":generation,"job":reply["data"]["job"],"elapsed_ms":began.elapsed().as_millis() as u64}),
+        );
         if reply["ok"] != true {
             let code = reply["error"]["code"]
                 .as_str()
                 .filter(|s| s.len() < 80 && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'))
                 .unwrap_or("reader_failed");
-            lazybuddy_host_control::logs::record(
-                "reader",
-                "api_failed",
-                json!({"method":method,"code":code}),
-            );
+
             return Err(code.into());
         }
         Ok(reply["data"].clone())

@@ -34,6 +34,7 @@ cargo test --locked -p lazybuddy host::tests
 | 根页面切换后的提示归属、错误专属Copy、多行剪贴板与固定底栏 | `apps/desktop/tests/feature-notices.mjs` |
 | 开发/正式构建的应用更新入口 | `apps/desktop/tests/development-updates.mjs` |
 | API诊断文本与运行日志归档 | `apps/desktop/tests/host-logs.mjs <宿主EXE绝对路径> <CLI绝对路径>` |
+| 四服务完整包跨IPC异常诊断（无账号/上游） | `apps/desktop/tests/project-diagnostics.mjs <宿主EXE> <CLI> <开发包根目录> <完整Python运行时目录>` |
 
 这些样例不代替真实账号、系统窗口行为或音画验收。使用本地媒体样例的入口需先准备对应测试素材；宿主级诊断样例还需显式假服务产物，不能因此调用真实账号或加载相邻工作区业务实现。
 

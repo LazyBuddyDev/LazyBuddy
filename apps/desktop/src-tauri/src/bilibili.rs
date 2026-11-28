@@ -71,6 +71,8 @@ impl State {
         args: Value,
         generation: Option<u64>,
     ) -> Result<Value, String> {
+        let request_id = lazybuddy_host_control::logs::next_id();
+        let began = std::time::Instant::now();
         let request = json!({"version":1,"id":"web-bilibili","method":method,"args":args});
         let result = if let Some(generation) = generation {
             let pending = {
@@ -100,19 +102,35 @@ impl State {
                 session.stop();
             }
             self.jobs.lock().unwrap().clear();
+            lazybuddy_host_control::logs::api_error("bilibili",method,"bilibili_disconnected",&Value::Null,json!({"id":request_id,"generation":generation,"elapsed_ms":began.elapsed().as_millis() as u64}));
             "bilibili_disconnected"
         })?;
+        lazybuddy_host_control::logs::service_reply(
+            "bilibili",
+            method,
+            &reply,
+            json!({"id":request_id,"generation":generation,"job":reply["data"]["job"],"elapsed_ms":began.elapsed().as_millis() as u64}),
+        );
         if reply["ok"] != true {
-            let code = reply["error"]["code"]
-                .as_str()
-                .filter(|s| s.len() < 80 && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'))
-                .unwrap_or("bilibili_failed");
-            lazybuddy_host_control::logs::record(
-                "bilibili",
-                "api_failed",
-                json!({"method":method,"code":code}),
-            );
+            let code = error_code(&reply["error"]["code"]);
+
             return Err(code.into());
+        }
+        let media = if method == "health" {
+            &reply["data"]["media"]["diagnostic"]
+        } else if method.starts_with("playback.") {
+            &reply["data"]["diagnostic"]
+        } else {
+            &Value::Null
+        };
+        if media.is_object() {
+            lazybuddy_host_control::logs::api_error(
+                "bilibili",
+                method,
+                "media_stream_failed",
+                media,
+                json!({"id":request_id,"generation":generation}),
+            );
         }
         Ok(reply["data"].clone())
     }
@@ -214,19 +232,6 @@ pub async fn bilibili_call(
             jobs.insert(id, (generation, method.clone()));
         }
     }
-    if method == "task.status" && reply["status"] == "failed" {
-        if let Some(id) = reply["job"].as_u64() {
-            if let Some((_, operation)) = s.jobs.lock().unwrap().remove(&id) {
-                lazybuddy_host_control::logs::api_error(
-                    "bilibili",
-                    &operation,
-                    error_code(&reply["error"]),
-                    &reply["diagnostic"],
-                    json!({"generation":generation}),
-                );
-            }
-        }
-    }
     let account = if reply["result"]["state"].is_string() {
         &reply["result"]
     } else {
@@ -242,6 +247,11 @@ pub async fn bilibili_call(
             method.clone()
         };
         *s.receipt.lock().unwrap() = json!({"state":state,"operation":operation});
+    }
+    if method == "task.status" && reply["status"] != "pending" {
+        if let Some(id) = reply["job"].as_u64() {
+            s.jobs.lock().unwrap().remove(&id);
+        }
     }
     Ok(reply)
 }
