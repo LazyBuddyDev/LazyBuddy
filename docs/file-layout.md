@@ -89,6 +89,7 @@
 | 对象 | 认领与回收规则 |
 | --- | --- |
 | 默认宿主 Cargo 增量缓存 | 仅检查 `target/debug/incremental` 和 `target/release/incremental` 的已识别子目录。每个 crate 和构建配置保留最近两份，其他目录及内部文件七天内均未修改时才列为候选。Cargo 可重建这些缓存。 |
+| 默认过期临时产物 | 自动检查 `tmp/qa-…`、`tmp/profiles/<运行名>` 隔离目录，以及 `tmp/verification-…/` 直接包含的 EXE、PDB、ZIP；仅超过七天未修改的项列为候选，目录按内部最近修改时间判定。保留报告、截图、脚本、未知文件、被 Git 文件引用的路径及所在验收目录；含 Markdown 或命名为 report/result/results/verification/acceptance.json 的隔离目录也保留。自动扫描遇到凭据、源码仓库或链接时记为 `retained`，不递归清空 `tmp`。执行前复核时间、路径及进程占用，不结束进程。 |
 | 失效的隔离运行 | `-ExpiredRun` 接受单个明确路径，位于 `tmp/qa-…` 或 `tmp/profiles/<运行名>`。维护者先核对目录归属、相关进程已正常退出、合成数据可重建、证据已留存，再显式传入。 |
 | 已替换的开发包 | `-RetiredPackage` 接受 `target/packages/development/<模块>/<版本>` 的明确路径。先核对未跟踪验证记录和已有替代品，确认不再用于交付或回归。脚本复核清单、入口、更新版本和 Git 文件中的引用。共享运行时、正式安装包和已签名发布资产保留。 |
 | 源码、证据和工具 | 保留 Git 仓库、未提交源码、用户数据、系统与运行时配置、私有 SDK、工具链、外部缓存、现用 EXE 和必要验证证据。禁止整体清理 `target` 或运行 `cargo clean`。 |

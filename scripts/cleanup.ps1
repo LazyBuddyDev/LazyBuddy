@@ -14,6 +14,7 @@ $comparison = [StringComparison]::OrdinalIgnoreCase
 $cutoff = [DateTime]::UtcNow.AddDays(-7)
 $versionPattern = '(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
 $temporaryPattern = '(?:tmp/qa-[a-z0-9][a-z0-9-]*|tmp/profiles/[a-z0-9][a-z0-9-]*)'
+$temporaryBinaryPattern = 'tmp/verification-[a-z0-9][a-z0-9-]*/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:exe|pdb|zip)'
 
 function Get-SafeItem([string]$RelativePath) {
     $path = [IO.Path]::GetFullPath((Join-Path $root $RelativePath))
@@ -30,7 +31,7 @@ function Get-SafeItem([string]$RelativePath) {
     return $item
 }
 
-function Measure-DisposableDirectory([IO.DirectoryInfo]$Directory) {
+function Measure-DisposableDirectory([IO.DirectoryInfo]$Directory, [switch]$PreserveReports) {
     $pending = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
     $pending.Push($Directory)
     $bytes = 0L
@@ -39,6 +40,9 @@ function Measure-DisposableDirectory([IO.DirectoryInfo]$Directory) {
         foreach ($item in $pending.Pop().EnumerateFileSystemInfos()) {
             if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
                 throw 'Tree contains a reparse point.'
+            }
+            if ($PreserveReports -and ($item.Extension -eq '.md' -or $item.Name -match '^(?:report|result|results|verification|acceptance)\.json$')) {
+                throw 'Tree contains a report; preserve evidence before retiring the run.'
             }
             if ($item.Name -match '^(?:\.git|\.env(?:\..*)?|credentials?(?:\..*)?|tokens?(?:\..*)?)$' -or
                 $item.Extension -in '.pfx', '.p12', '.pvk', '.dpapi') {
@@ -112,15 +116,21 @@ function New-Candidate([string]$Path, [string]$Kind) {
         if ($Kind -eq 'expired_run' -and $Path -cnotmatch "^$temporaryPattern$") {
             throw 'Expected one named QA directory under tmp or tmp/profiles.'
         }
+        if ($Kind -eq 'expired_tmp' -and $Path -cnotmatch "^(?:$temporaryPattern|$temporaryBinaryPattern)$") {
+            throw 'Expected a recognized temporary run or verification binary.'
+        }
         if ($Kind -eq 'retired_package' -and $Path -cnotmatch "^target/packages/development/[a-z][a-z0-9-]{0,63}/$versionPattern$") {
             throw 'Expected one staged feature version directory.'
         }
         $item = Get-SafeItem $Path
         if (!$item) { $entry.status = 'missing' }
         else {
-            if ($item -isnot [IO.DirectoryInfo]) { throw 'Path is not a directory.' }
+            if ($item -isnot [IO.DirectoryInfo] -and !($Kind -eq 'expired_tmp' -and $Path -cmatch "^$temporaryBinaryPattern$")) { throw 'Path is not a directory.' }
             Assert-Ignored $Path
             if ($Kind -ne 'incremental') { Assert-Unreferenced $Path }
+            if ($Kind -eq 'expired_tmp' -and $item -is [IO.FileInfo]) {
+                Assert-Unreferenced ($Path.Substring(0, $Path.LastIndexOf('/')))
+            }
             if ($Kind -eq 'retired_package') { Assert-RetiredPackage $Path }
             if ($Kind -eq 'incremental') {
                 $children = @($item.EnumerateFileSystemInfos())
@@ -128,7 +138,8 @@ function New-Candidate([string]$Path, [string]$Kind) {
                     throw 'Directory does not have the expected Cargo incremental layout.'
                 }
             }
-            $measurement = Measure-DisposableDirectory $item
+            $measurement = if ($item -is [IO.DirectoryInfo]) { Measure-DisposableDirectory $item -PreserveReports:($Kind -eq 'expired_tmp') }
+                           else { @{Bytes = $item.Length; Modified = $item.LastWriteTimeUtc} }
             $entry.bytes = $measurement.Bytes
             $modified = $measurement.Modified
             $itemName = $item.Name
@@ -149,11 +160,40 @@ function Get-ActiveProcesses {
 function Test-Occupied($Entry, $Processes) {
     $absolute = (Join-Path $root $Entry.path).Replace('/', '\')
     $busy = @($Processes | Where-Object {
-        ($Entry.kind -ne 'expired_run' -and $_.Name -match '^(cargo|rustc|link)\.exe$') -or
+        ($Entry.kind -notin 'expired_run', 'expired_tmp' -and $_.Name -match '^(cargo|rustc|link)\.exe$') -or
+        ($_.ExecutablePath -and $_.ExecutablePath.Equals($absolute, $comparison)) -or
         ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($absolute + '\', $comparison)) -or
         ($_.CommandLine -and $_.CommandLine.IndexOf($absolute, $comparison) -ge 0)
     })
     return $busy.Count -gt 0
+}
+function Get-ExpiredTemporary {
+    foreach ($relative in 'tmp', 'tmp/profiles') {
+        try { $directory = Get-SafeItem $relative }
+        catch { continue }
+        if ($directory -isnot [IO.DirectoryInfo]) { continue }
+        foreach ($item in $directory.EnumerateDirectories()) {
+            $path = "$relative/$($item.Name)"
+            if ($path -cmatch "^$temporaryPattern$") {
+                if ($ExpiredRun -contains $path -or $ExpiredRun -contains $path.Replace('/', '\')) { continue }
+                $candidate = New-Candidate $path 'expired_tmp'
+                if ($candidate.Entry.status -ne 'candidate') {
+                    $candidate.Entry.status = 'retained'
+                    $candidate.Entry
+                } elseif ($candidate.Modified -lt $cutoff) { $candidate.Entry }
+            } elseif ($relative -eq 'tmp' -and $item.Name -cmatch '^verification-[a-z0-9][a-z0-9-]*$') {
+                try { $safe = Get-SafeItem $path }
+                catch { continue }
+                foreach ($file in $safe.EnumerateFiles()) {
+                    $filePath = "$path/$($file.Name)"
+                    if ($filePath -cnotmatch "^$temporaryBinaryPattern$" -or $file.LastWriteTimeUtc -ge $cutoff) { continue }
+                    $candidate = New-Candidate $filePath 'expired_tmp'
+                    if ($candidate.Entry.status -ne 'candidate') { $candidate.Entry.status = 'retained' }
+                    $candidate.Entry
+                }
+            }
+        }
+    }
 }
 
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'The cleanup script requires Windows.' }
@@ -187,6 +227,7 @@ foreach ($path in ($ExpiredRun | Sort-Object -Unique)) {
 foreach ($path in ($RetiredPackage | Sort-Object -Unique)) {
     if ($path) { $report += (New-Candidate ($path.Replace('\', '/')) 'retired_package').Entry }
 }
+$report += @(Get-ExpiredTemporary)
 $candidates = @($report | Where-Object status -EQ 'candidate')
 $candidateBytes = [long](($candidates | Measure-Object bytes -Sum).Sum)
 if ($Apply) {
@@ -196,7 +237,7 @@ if ($Apply) {
             $current = New-Candidate $entry.path $entry.kind
             if ($current.Entry.status -eq 'missing') { $entry.status = 'missing'; continue }
             if ($current.Entry.status -ne 'candidate') { throw $current.Entry.reason }
-            if ($entry.kind -eq 'incremental' -and $current.Modified -ge $cutoff) { throw 'Cache was used after the scan.' }
+            if ($entry.kind -in 'incremental', 'expired_tmp' -and $current.Modified -ge $cutoff) { throw 'Output was used after the scan.' }
             if (Test-Occupied $entry @(Get-ActiveProcesses)) { throw 'A build or process is using this path.' }
             $item = Get-SafeItem $entry.path
             Remove-Item -LiteralPath $item.FullName -Recurse -Force
