@@ -5,6 +5,7 @@
   import {moduleTarget,type Root,type Section,type View} from './lifecycle';import logoUrl from '../../../assets/lazybuddy.svg';
   import Reader from './Reader.svelte';import Bilibili from './Bilibili.svelte';import {focusNavigation} from './focus-navigation';
   import AttentionDot from './AttentionDot.svelte';
+  import {errorFrames,stackText} from './error-stack';
   import {AttentionCenter,attentionTarget,unreadAttention,acknowledgeAttention,moduleAttention,updateAttention,type AttentionItem,type AttentionReceipts} from './attention';
   type Module={id:string;name:string;compatible?:boolean;version:string;available_version?:string;installed:boolean;update:boolean};
   type ModuleProgress={stage:string;downloaded:number;total:number};
@@ -19,8 +20,14 @@
   let changing=$state(false);let pinSaving=false;let preferencesReadOnly=$state(false);
   let notice=$state('正在启动');let updateReady=$state(false);let appUpdates=$state(false);let appVersion=$state('');let page:HTMLElement;let sequence=0;let lastAccountPage=false;
   let noticeError=$state(false);let copyState=$state('Copy');
-  const errorText=$derived(preferencesReadOnly?'设置文件无法读取，使用临时默认值。修复文件并重启后可保存。\n'+notice:notice);
-  function setNotice(text:string,error=false){notice=text;noticeError=error;copyState='Copy';}
+  let errorStack=$state('');let noticeSequence=0;
+  const errorText=$derived((preferencesReadOnly?'设置文件无法读取，使用临时默认值。修复文件并重启后可保存。\n':'')+notice+(errorStack?'\n'+errorStack:''));
+  function setNotice(text:string,error=false){
+    const ticket=++noticeSequence;notice=text;noticeError=error;copyState='Copy';errorStack='';
+    if(error){const frames=errorFrames(new Error().stack??'');errorStack=stackText(frames);
+      void call<string>('frontend_error',{module:section==='content'||section==='settings'&&category==='page'?root:'host',stack:frames}).then(detail=>{if(ticket===noticeSequence&&typeof detail==='string'&&detail)errorStack=detail;}).catch(()=>{});
+    }
+  }
   async function copyError(){const text=errorText;try{await navigator.clipboard.writeText(text);if(errorText===text)copyState='已复制';}catch{if(errorText===text)copyState='复制失败';}}
   let displayedCategory='appearance';
   let attentionItems=$state<AttentionItem[]>([]);

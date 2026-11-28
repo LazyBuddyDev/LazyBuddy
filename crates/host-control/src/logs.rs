@@ -366,7 +366,7 @@ fn diagnostic(value: &Value) -> Value {
             let function = row["function"].as_str().filter(|s| {
                 s.len() <= 128
                     && s.bytes()
-                        .all(|c| c.is_ascii_alphanumeric() || b"_<>".contains(&c))
+                        .all(|c| c.is_ascii_alphanumeric() || b"_<>.:$-".contains(&c))
             })?;
             let line = row["line"].as_u64()?;
             Some(serde_json::json!({"file":file,"function":function,"line":line}))
@@ -384,6 +384,20 @@ pub fn api_error(module: &str, method: &str, code: &str, details: &Value, contex
         "api_failed",
         serde_json::json!({"接口":method,"错误码":code,"诊断":diagnostic(details),"请求":request_context(&context)}),
     );
+}
+/// Return the same bounded diagnostic text that was recorded, for error copying.
+#[track_caller]
+pub fn frontend_error(module: &str, stack: &Value) -> String {
+    let value = serde_json::json!({"错误码":"frontend_error","前端":diagnostic(&serde_json::json!({"stack":stack}))});
+    let text = format_record(
+        module,
+        "frontend_error",
+        &value,
+        "ERROR",
+        std::panic::Location::caller(),
+    );
+    let _ = root().and_then(|root| write(&root, &text, false));
+    text
 }
 fn request_context(value: &Value) -> Value {
     let mut result = serde_json::Map::new();
@@ -435,7 +449,12 @@ fn fields(value: &Value, prefix: &str, output: &mut String, depth: usize) {
                     row["function"].as_str(),
                 ) {
                     output.push_str(&format!(
-                        "  服务位置：{}:{}（{}）\n",
+                        "  {}位置：{}:{}（{}）\n",
+                        if prefix.starts_with("前端") {
+                            "前端"
+                        } else {
+                            "服务"
+                        },
                         clean(file),
                         line,
                         clean(function)
@@ -519,6 +538,19 @@ fn format_record(
         clean(description)
     );
     fields(value, "", &mut text, 0);
+    if level == "ERROR" {
+        text.push_str("  宿主记录堆栈（记录点，非服务异常原点）：\n");
+        // Force capture regardless of RUST_BACKTRACE; never includes exception values or locals.
+        for line in std::backtrace::Backtrace::force_capture()
+            .to_string()
+            .lines()
+            .take(48)
+        {
+            text.push_str("    ");
+            text.push_str(&clean(line));
+            text.push('\n');
+        }
+    }
     text
 }
 fn write(directory: &Path, text: &str, sync: bool) -> io::Result<()> {
@@ -554,6 +586,26 @@ fn append_unlocked(directory: &Path, text: &str, sync: bool) -> io::Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn errors_always_include_a_host_stack_without_environment_opt_in() {
+        let text = format_record(
+            "host",
+            "test_failure",
+            &json!({}),
+            "ERROR",
+            std::panic::Location::caller(),
+        );
+        assert!(text.contains("宿主记录堆栈"));
+        assert!(text.contains("format_record"), "{text}");
+        let info = format_record(
+            "host",
+            "test_info",
+            &json!({}),
+            "INFO",
+            std::panic::Location::caller(),
+        );
+        assert!(!info.contains("宿主记录堆栈"));
+    }
     #[test]
     fn events_are_ordered_and_flushed_before_exit() {
         let directory = Path::new(env!("CARGO_MANIFEST_DIR"))

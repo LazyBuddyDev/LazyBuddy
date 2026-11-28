@@ -28,7 +28,7 @@ try{
   const copy=page.getByRole('button',{name:'Copy',exact:true});
   await copy.waitFor();assert.equal(await copy.getAttribute('title'),'拷贝错误信息发给开发者');
   const height=await page.locator('.info-bar').evaluate(e=>e.getBoundingClientRect().height);
-  await copy.click();assert.equal(await page.evaluate(()=>window.fixtureCopied),error);
+  await copy.click();const copied=await page.evaluate(()=>window.fixtureCopied);assert.ok(copied.startsWith(error));assert.match(copied,/前端通知堆栈/);assert.match(copied,/App.svelte:\d+/);
   assert.equal(await page.locator('.info-bar').evaluate(e=>e.getBoundingClientRect().height),height);
   await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('denied');};});
   await page.getByRole('button',{name:'已复制',exact:true}).click();
@@ -37,7 +37,7 @@ try{
   await page.context().grantPermissions(['clipboard-read','clipboard-write']);
   await page.evaluate(text=>{delete navigator.clipboard;window.fixtureEvents['shell-error']({payload:text});},error);
   await page.getByRole('button',{name:'Copy',exact:true}).click();
-  assert.equal((await page.evaluate(()=>navigator.clipboard.readText())).replaceAll('\r\n','\n'),error,'Real browser clipboard preserves full details');
+  const clipboard=(await page.evaluate(()=>navigator.clipboard.readText())).replaceAll('\r\n','\n');assert.ok(clipboard.startsWith(error));assert.match(clipboard,/前端通知堆栈/);
   const output=fileURLToPath(new URL('../../../tmp/verification-error-copy/',import.meta.url));await mkdir(output,{recursive:true});
   for(const [width,dark] of [[400,false],[780,true]]){
     await page.setViewportSize({width,height:600});await page.evaluate(dark=>document.querySelector('.app-shell').classList.toggle('dark',dark),dark);

@@ -160,6 +160,22 @@ fn snapshot(state: tauri::State<Mutex<Model>>, window: tauri::WebviewWindow) -> 
     serde_json::json!({"version":window.app_handle().package_info().version.to_string(),"view":state.view,"feed_requests":state.feed_requests,"favorite_reads":window.state::<playback::State>().favorite_reads(),
         "bilibili":window.state::<bilibili::State>().receipt(),"reader_requests":window.state::<reader::State>().requests(),"media_route":if playback::enabled(){"browser_service"}else{"unavailable"},"real_service":playback::enabled()&&std::env::var_os("LAZYBUDDY_BROWSER_FIXTURE_FILE").is_none(), "native_texture_integrated":false,"tray":window.app_handle().tray_by_id("shell").is_some(),"desktop":dock::snapshot(&window)})
 }
+#[tauri::command]
+fn frontend_error(module: String, stack: serde_json::Value) -> Result<String, String> {
+    if !["host", "news", "hongguo", "reader", "bilibili"].contains(&module.as_str())
+        || !stack.is_array()
+        || stack.as_array().unwrap().len() > 6
+        || serde_json::to_vec(&stack)
+            .map_err(|_| "invalid_error_stack")?
+            .len()
+            > 4096
+    {
+        return Err("invalid_error_stack".into());
+    }
+    Ok(lazybuddy_host_control::logs::frontend_error(
+        &module, &stack,
+    ))
+}
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct DockRender {
@@ -405,6 +421,7 @@ fn main() {
             toggle_pin,
             capture_shortcut,
             open_logs,
+            frontend_error,
             playback::playback_call
         ])
         .setup(|app| {

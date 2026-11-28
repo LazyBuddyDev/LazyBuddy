@@ -35,12 +35,16 @@ async function quit(){
 try{
  const page=await start();
  const invoke=(command,args={})=>page.evaluate(([command,args])=>window.__TAURI_INTERNALS__.invoke(command,args),[command,args]);
+ const diagnostic=await invoke('frontend_error',{module:'hongguo',stack:[{file:'App.svelte',function:'setNotice',line:25,locals:'SECRET'}]});
+ assert.match(diagnostic,/宿主记录堆栈/);assert.match(diagnostic,/前端位置：App.svelte:25/);assert.ok(!diagnostic.includes('SECRET'));
+ const invalid=await invoke('frontend_error',{module:'SECRET',stack:[]}).then(()=>'',String);assert.match(invalid,/invalid_error_stack$/);
  const view=await invoke('transition',{root:'hongguo',section:'content',visible:true,accountPage:false});
  const failure=await invoke('playback_call',{method:'playback.status',args:{},direct:true,generation:view.generation}).then(()=>'',String);
  assert.match(failure,/fixture_failure/);
  const log=path.join(data,'logs/LB.log');let text=await readFile(log,'utf8');
  assert.match(text,/playback.rs:\d+/);assert.match(text,/接口：playback.status/);
  assert.match(text,/app_input.py:37（resolve）/);assert.match(text,/HTTP状态：200/);assert.ok(!text.includes('SECRET'));
+ assert.ok(text.includes(diagnostic),'Copy receipt and recorded stack must match');
  assert.equal((await readdir(path.join(data,'logs'))).filter(name=>name.endsWith('.log')).length,1);
  await quit();text=await readFile(log,'utf8');const stamp=text.match(/closed_at=(\d{12})/)[1];
  await start();

@@ -413,7 +413,12 @@ pub async fn playback_call(
     if let Some(code) =
         error.filter(|s| s.len() < 80 && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'))
     {
-        let diagnostic = if reply["ok"] == true {
+        let diagnostic = if reply["ok"] == true
+            && data["progress_error"].as_str() == Some(code)
+            && data["progress_diagnostic"].is_object()
+        {
+            &data["progress_diagnostic"]
+        } else if reply["ok"] == true {
             &data["diagnostic"]
         } else {
             &reply["error"]["diagnostic"]
