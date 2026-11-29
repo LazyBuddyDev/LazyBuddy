@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "packages": [
+    {
+      "id": "news",
+      "name": "新闻速览",
+      "kind": "feature",
+      "version": "0.1.3",
+      "target": "windows-x86_64",
+      "dependencies": [],
+      "url": "https://github.com/LazyBuddyDev/news-service/releases/download/v0.1.3/news-0.1.3-windows-x86_64.zip",
+      "sha256": "beab042a40f76cc186773383e14efd89b3e62c9018290a48ef4cfa60e39bf1e7",
+      "bytes": 1250057
+    },
+    {
+      "id": "hongguo",
+      "name": "红果短剧",
+      "kind": "feature",
+      "version": "0.2.24",
+      "target": "windows-x86_64",
+      "dependencies": [
+        {
+          "id": "hongguo-signer",
+          "version": "0.1.0"
+        },
+        {
+          "id": "python-runtime",
+          "version": "0.1.0"
+        }
+      ],
+      "url": "https://github.com/LazyBuddyDev/hongguo-service/releases/download/v0.2.24/hongguo-0.2.24-windows-x86_64.zip",
+      "sha256": "b4c82610729cb2b4ed2397ef965b5027f09b04bc6c49652eca5b77d29db06f5d",
+      "bytes": 22171195
+    },
+    {
+      "id": "python-runtime",
+      "name": "Python Runtime",
+      "kind": "runtime",
+      "version": "0.1.0",
+      "target": "windows-x86_64",
+      "dependencies": [],
+      "url": "https://github.com/LazyBuddyDev/LazyBuddy/releases/download/modules-v1.0.0/python-runtime-0.1.0-windows-x86_64.zip",
+      "sha256": "30980f93517a1adcd99a2162104e8880914a9088ac748502c4f81da7d26186ef",
+      "bytes": 11147854
+    },
+    {
+      "id": "reader",
+      "name": "小说",
+      "kind": "feature",
+      "version": "0.1.18",
+      "target": "windows-x86_64",
+      "dependencies": [],
+      "url": "https://github.com/LazyBuddyDev/reader-service/releases/download/v0.1.18/reader-0.1.18.zip",
+      "sha256": "278c68e8ddef487d739dc16c6fc389374c3c1ad1e6a1f03f9582b032ccdf752f",
+      "bytes": 2811094
+    },
+    {
+      "id": "bilibili",
+      "name": "B站",
+      "kind": "feature",
+      "version": "0.1.5",
+      "target": "windows-x86_64",
+      "dependencies": [],
+      "url": "https://github.com/LazyBuddyDev/bilibili-service/releases/download/v0.1.5/bilibili-0.1.5.zip",
+      "sha256": "2eb83d0e991e22a7da9616b6ee6ee070e905ee140f9cef44f22534a615251e24",
+      "bytes": 1203261
+    },
+    {
+      "id": "hongguo-signer",
+      "name": "Hongguo Local Signer",
+      "kind": "runtime",
+      "version": "0.1.0",
+      "target": "windows-x86_64",
+      "dependencies": [],
+      "url": "https://github.com/LazyBuddyDev/hongguo-service/releases/download/v0.2.20/hongguo-signer-0.1.0-windows-x86_64.zip",
+      "sha256": "0eb985334b845df7fde1515458e7eaa835c91719b43faff63fecccdaa63edccd",
+      "bytes": 57383151
+    }
+  ]
+}
