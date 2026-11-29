@@ -50,7 +50,9 @@ try{
   await page.evaluate(()=>window.setHongguoVisible(false));
   await page.waitForFunction(()=>!document.querySelector('.media-library'));
   await page.evaluate(()=>{
-    window.progressState={state:'signed_in',name:'样例账号',operation:'pending'};
+    window.progressState={state:'signed_in',name:'样例账号',operation:'pending',operation_method:'progress.sync'};
+    window.originalClock=performance.now.bind(performance);
+    Object.defineProperty(performance,'now',{configurable:true,value:()=>window.originalClock()+30_000});
     window.originalObserver=window.IntersectionObserver;
     window.IntersectionObserver=class {observe(){} disconnect(){}};
     window.setHongguoVisible(true);
@@ -59,9 +61,9 @@ try{
   assert.equal(await page.getByText('暂无封面',{exact:true}).count(),0);
   assert.equal(await reads(),4,'returning from another page must paint cached covers without loading');
   await page.waitForFunction(()=>window.hongguoCalls.some(c=>c.method==='account.status'));
-  await page.evaluate(()=>window.progressState={state:'signed_in',name:'样例账号',operation:null,history:{'1':{episode:7,time:12}}});
+  await page.evaluate(()=>window.progressState={state:'signed_in',name:'样例账号',operation:null,operation_method:'progress.sync',history:{'1':{episode:7,time:12,updated:2}}});
   await page.getByText('看到第 7 集 · 共 10 集',{exact:true}).waitFor();
-  await page.evaluate(()=>{window.IntersectionObserver=window.originalObserver;delete window.progressState;});
+  await page.evaluate(()=>{window.IntersectionObserver=window.originalObserver;delete performance.now;delete window.progressState;});
   await page.locator('.tabs').getByRole('button',{name:'搜索',exact:true}).click();
   await page.waitForSelector('canvas:not([hidden])');
   assert.equal(await page.getByRole('textbox',{name:'搜索短剧'}).inputValue(),'搜索');
@@ -97,5 +99,40 @@ try{
   await page.getByText('加载完成样例',{exact:true}).waitFor();
   await page.getByRole('textbox',{name:'筛选收藏'}).fill('不存在的名称');
   await page.getByText('没有匹配的收藏',{exact:true}).waitFor();
-  console.log('Shared views, cache recovery and delayed/pending/empty/filtered favorites states passed.');
+  await page.evaluate(()=>{
+    window.favoritesState={state:'signed_in',operation:null,favorites:[
+      {id:'10',title:'第一部',episodes:1},{id:'11',title:'第二部',episodes:1},{id:'12',title:'第三部',episodes:1},
+      {id:'13',title:'第四部',episodes:1},{id:'14',title:'第五部',episodes:1}
+    ]};
+  });
+  await page.getByRole('textbox',{name:'筛选收藏'}).fill('');
+  await favorites.getByRole('button',{name:'刷新收藏'}).click();
+  const remove=title=>page.getByRole('button',{name:`取消收藏${title}`,exact:true});
+  const readCount=await page.evaluate(()=>window.hongguoCalls.filter(call=>call.method==='favorites.read').length);
+  await remove('第二部').click();
+  await remove('第二部').waitFor({state:'detached'});
+  await favorites.getByRole('button',{name:'切换列表视图'}).click();
+  await remove('第三部').click();
+  await remove('第三部').waitFor({state:'detached'});
+  await page.getByRole('textbox',{name:'筛选收藏'}).fill('第四部');
+  await page.getByRole('button',{name:'播放第四部',exact:true}).waitFor();
+  await page.getByRole('textbox',{name:'筛选收藏'}).fill('');
+  assert.equal(await page.evaluate(()=>window.pendingFavoriteRemoval),'11');
+  await page.evaluate(()=>window.favoriteRemovalResult={favorites_error:'favorites_sync_failed'});
+  await remove('第二部').waitFor();
+  await page.waitForFunction(()=>window.pendingFavoriteRemoval==='12');
+  assert.deepEqual(await page.locator('.collection-row .item-title').allTextContents(),['第一部','第二部','第四部','第五部']);
+  await page.evaluate(()=>window.favoriteRemovalResult={favorites:[]});
+  await page.waitForFunction(()=>window.pendingFavoriteRemoval===null);
+  assert.equal(await remove('第三部').count(),0);
+  assert.equal(await remove('第一部').count(),1,'a partial removal response cannot replace the other items');
+  assert.equal(await page.evaluate(()=>window.hongguoCalls.filter(call=>call.method==='favorites.read').length),readCount);
+  await remove('第四部').click();
+  await remove('第五部').click();
+  await page.getByRole('button',{name:'播放第一部',exact:true}).click();
+  await page.waitForFunction(()=>window.hongguoCalls.some(call=>call.method==='playback.open'&&call.args.series==='10'));
+  await page.evaluate(()=>window.setHongguoVisible(false));
+  await page.evaluate(()=>window.favoriteRemovalResult={favorites:[]});
+  assert.deepEqual(await page.evaluate(()=>window.hongguoCalls.filter(call=>call.method==='favorites.set').map(call=>call.args.series)),['11','12','13']);
+  console.log('Shared views, cache recovery, queued favorite removal, rollback and hidden cancellation passed.');
 }finally{await browser?.close();await server.close();await rm(scratch,{recursive:true,force:true});}
