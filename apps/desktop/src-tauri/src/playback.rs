@@ -2,6 +2,7 @@
 use lazybuddy_service_client::Session;
 use serde_json::{Value, json};
 use std::{
+    collections::VecDeque,
     path::PathBuf,
     sync::{
         Mutex,
@@ -14,6 +15,34 @@ struct Connection {
     service: Session,
     direct: bool,
     lease: Option<u64>,
+    progress_failures: VecDeque<(u32, u64)>,
+}
+fn first_progress_failure(seen: &mut VecDeque<(u32, u64)>, diagnostic: &Value) -> bool {
+    let Some(pid) = diagnostic["pid"]
+        .as_u64()
+        .and_then(|pid| u32::try_from(pid).ok())
+        .filter(|&pid| pid != 0)
+    else {
+        return true;
+    };
+    let Some(time) = diagnostic["occurred_at_ms"]
+        .as_u64()
+        .filter(|&time| (1..=253402300799999).contains(&time))
+    else {
+        return true;
+    };
+    if diagnostic["event"] != "progress_sync_failed" {
+        return true;
+    }
+    let occurrence = (pid, time);
+    if seen.contains(&occurrence) {
+        return false;
+    }
+    if seen.len() == 64 {
+        seen.pop_front();
+    }
+    seen.push_back(occurrence);
+    true
 }
 #[derive(Default)]
 pub struct State {
@@ -341,6 +370,7 @@ pub async fn playback_call(
                 service: connect(direct)?,
                 direct,
                 lease: None,
+                progress_failures: VecDeque::new(),
             });
         }
         let service = slot.as_ref().unwrap().service.clone();
@@ -424,13 +454,19 @@ pub async fn playback_call(
         } else {
             &reply["error"]["diagnostic"]
         };
-        lazybuddy_host_control::logs::api_error(
-            "hongguo",
-            &method,
-            code,
-            diagnostic,
-            json!({"id":request_id,"epoch":epoch,"direct":direct,"elapsed_ms":began.elapsed().as_millis() as u64}),
-        );
+        if code != "progress_sync_failed"
+            || slot.as_mut().is_none_or(|connection| {
+                first_progress_failure(&mut connection.progress_failures, diagnostic)
+            })
+        {
+            lazybuddy_host_control::logs::api_error(
+                "hongguo",
+                &method,
+                code,
+                diagnostic,
+                json!({"id":request_id,"epoch":epoch,"direct":direct,"elapsed_ms":began.elapsed().as_millis() as u64}),
+            );
+        }
     }
     if reply["ok"] != true {
         return Err(reply["error"]["code"]
@@ -506,6 +542,20 @@ fn resource_session(data: &Value) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cached_progress_diagnostics_log_once_per_occurrence() {
+        let mut seen = VecDeque::new();
+        let first = json!({"pid": 42,"occurred_at_ms": 10,"event":"progress_sync_failed"});
+        let next = json!({"pid": 42,"occurred_at_ms": 11,"event":"progress_sync_failed"});
+        assert!(first_progress_failure(&mut seen, &first));
+        assert!(!first_progress_failure(&mut seen, &first));
+        assert!(first_progress_failure(&mut seen, &next));
+        assert!(!first_progress_failure(&mut seen, &first));
+        assert!(first_progress_failure(
+            &mut seen,
+            &json!({"event":"progress_sync_failed"})
+        ));
+    }
     #[test]
     fn progress_upload_is_enabled_only_for_the_normal_instance() {
         if std::env::var_os("LAZYBUDDY_PROGRESS_ENV_TEST").is_some() {

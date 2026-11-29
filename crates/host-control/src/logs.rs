@@ -297,6 +297,51 @@ fn diagnostic(value: &Value) -> Value {
             result.insert(key.into(), Value::from(text));
         }
     }
+    for (key, allowed) in [
+        (
+            "upstream_kind",
+            &[
+                "unknown",
+                "auth",
+                "rate_limited",
+                "content_gone",
+                "param",
+                "challenge",
+                "client_rejected",
+                "device_rejected",
+                "end_of_list",
+                "http",
+                "empty_response",
+                "invalid_response",
+            ][..],
+        ),
+        (
+            "validation_reason",
+            &[
+                "account_response_invalid",
+                "account_rejected",
+                "progress_rejected",
+                "progress_invalid",
+                "progress_incomplete",
+                "progress_not_confirmed",
+                "favorites_rejected",
+                "favorites_invalid",
+                "favorites_incomplete",
+                "favorites_not_confirmed",
+            ][..],
+        ),
+    ] {
+        if let Some(text) = value[key].as_str().filter(|s| allowed.contains(s)) {
+            result.insert(key.into(), Value::from(text));
+        }
+    }
+    if let Some(code) = value["upstream_business_code"]
+        .as_i64()
+        .and_then(|n| i32::try_from(n).ok())
+        .filter(|&n| n != 0)
+    {
+        result.insert("upstream_business_code".into(), Value::from(code));
+    }
     if let Some(series) = value["series"]
         .as_str()
         .filter(|s| s.len() <= 32 && s.bytes().all(|c| c.is_ascii_digit()))
@@ -858,6 +903,24 @@ mod tests {
         assert_eq!(value["helper_exit_code"], 1);
         assert!(value.get("winerror").is_none());
         assert!(!value.to_string().contains("SECRET"));
+    }
+
+    #[test]
+    fn progress_business_diagnostics_only_log_approved_fields() {
+        let safe = diagnostic(&json!({
+            "upstream_business_code":112,"upstream_kind":"client_rejected",
+            "validation_reason":"progress_not_confirmed","message":"SECRET_BODY"
+        }));
+        assert_eq!(
+            safe,
+            json!({"upstream_business_code":112,"upstream_kind":"client_rejected","validation_reason":"progress_not_confirmed"})
+        );
+        assert_eq!(
+            diagnostic(&json!({
+                "upstream_business_code":4294967296_i64,"upstream_kind":"SECRET_QUERY","validation_reason":"SECRET_BODY"
+            })),
+            json!({})
+        );
     }
     #[test]
     fn api_fields_drop_unknown_secrets_and_preserve_source_location() {
