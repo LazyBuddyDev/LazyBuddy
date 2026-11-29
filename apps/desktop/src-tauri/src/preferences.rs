@@ -4,6 +4,8 @@ use std::{fs, io, path::Path};
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Preferences {
+    pub font_sizes: std::collections::BTreeMap<String, u16>,
+    pub font: Option<String>,
     pub attention_receipts: std::collections::BTreeMap<String, String>,
     #[serde(default = "enabled")]
     pub auto_update: bool,
@@ -26,6 +28,8 @@ fn default_opacity() -> f32 {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            font_sizes: Default::default(),
+            font: None,
             attention_receipts: Default::default(),
             auto_update: true,
             window: None,
@@ -91,6 +95,19 @@ impl Drop for Writer {
 }
 
 impl Preferences {
+    pub fn valid_typography(&self) -> bool {
+        let specs: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../../src/typography.json"))
+                .expect("valid typography registry");
+        self.font.as_deref().is_none_or(crate::fonts::valid_id)
+            && self.font_sizes.iter().all(|(key, value)| {
+                specs.iter().any(|spec| {
+                    spec["id"] == *key
+                        && spec["min"].as_u64().unwrap() <= u64::from(*value)
+                        && u64::from(*value) <= spec["max"].as_u64().unwrap()
+                })
+            })
+    }
     pub fn valid_attention(&self) -> bool {
         self.attention_receipts.len() <= 2048
             && self.attention_receipts.iter().all(|(key, value)| {
@@ -109,6 +126,7 @@ impl Preferences {
             Ok(bytes) if bytes.len() <= 1024 * 1024 => {
                 let value: Self = serde_json::from_slice(&bytes).map_err(io::Error::other)?;
                 if value.shortcut.supported()
+                    && value.valid_typography()
                     && value.valid_attention()
                     && value.window.is_none_or(|[x, y, w, h]| {
                         (-100_000..=100_000).contains(&x)
@@ -144,6 +162,26 @@ impl Preferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn typography_keeps_legacy_defaults_and_rejects_invalid_overrides() {
+        let old: Preferences = serde_json::from_str(r#"{"dark":true}"#).unwrap();
+        assert!(old.font_sizes.is_empty() && old.font.is_none() && old.valid_typography());
+        for text in [
+            r#"{"font_sizes":{"footer":16}}"#,
+            r#"{"font_sizes":{"settings_title":28}}"#,
+        ] {
+            let p: Preferences = serde_json::from_str(text).unwrap();
+            assert!(p.valid_typography());
+        }
+        for text in [
+            r#"{"font_sizes":{"unknown":12}}"#,
+            r#"{"font_sizes":{"footer":80}}"#,
+            r#"{"font":"../outside"}"#,
+        ] {
+            let p: Preferences = serde_json::from_str(text).unwrap();
+            assert!(!p.valid_typography());
+        }
+    }
     #[test]
     fn automatic_updates_default_on_for_existing_settings_and_keep_explicit_opt_out() {
         let old: Preferences = serde_json::from_str(r#"{"dark":true}"#).unwrap();

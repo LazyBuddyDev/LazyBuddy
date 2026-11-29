@@ -33,6 +33,8 @@ cargo test --locked -p lazybuddy host::tests
 | 功能设置页签、全局设置隔离、局部透明度保存与静默 | `apps/desktop/tests/feature-settings.mjs` |
 | 根页面切换后的提示归属、错误专属复制图标及贴文布局、红色错误信号灯、长文本截断、多行剪贴板与固定底栏 | `apps/desktop/tests/feature-notices.mjs` |
 | 开发/正式构建的应用更新入口 | `apps/desktop/tests/development-updates.mjs` |
+| 宿主按用途字号、折叠/恢复默认、保存失败、窄窗/主题及真实TTF解码与功能文字覆盖 | `apps/desktop/tests/typography-settings.mjs`（使用本机Arial文件，不联网下载字体） |
+| 原生字体选择、受控副本、坏文件拒绝、字体与字号重启持久化 | `apps/desktop/tests/typography-host.mjs <宿主EXE>`（仅测试实例自有窗口消息，结束quit并清理） |
 | API诊断文本与运行日志归档 | `apps/desktop/tests/host-logs.mjs <宿主EXE绝对路径> <CLI绝对路径>` |
 | 四服务完整包跨IPC异常诊断（无账号/上游） | `apps/desktop/tests/project-diagnostics.mjs <宿主EXE> <CLI> <开发包根目录> <完整Python运行时目录>` |
 

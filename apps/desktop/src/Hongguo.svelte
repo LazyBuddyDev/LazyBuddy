@@ -5,7 +5,7 @@
   import Switch from './Switch.svelte';import MediaControls from './MediaControls.svelte';
   import {danmakuTimeline,DANMAKU_SPEED,type Danmaku} from './hongguo';
   import {coverPixels,watchedLabel,filterFavorites,loginPending,adjacent,message,qualityLabels,favoriteValue,playbackDetails,playerPreferences,type CoverData,type Account,type Item,type Playback} from './hongguo';
-  let {active,showing,accountOnly,generation=0,notice,settingsChange}: {active:boolean;showing:boolean;accountOnly:boolean;generation?:number;notice:(text:string,error?:boolean)=>void;settingsChange:(settings:boolean)=>void}=$props();
+  let {active,showing,accountOnly,generation=0,fontVersion=0,notice,settingsChange}: {active:boolean;showing:boolean;accountOnly:boolean;generation?:number;fontVersion?:number;notice:(text:string,error?:boolean)=>void;settingsChange:(settings:boolean)=>void}=$props();
   function savedPlayer(){try{return playerPreferences(JSON.parse(localStorage.getItem('lazybuddy.hongguo.player')??'null'));}catch{return playerPreferences(null);}}
   const saved=savedPlayer();let defaultFavorites=$state(saved.favorites);
   let account=$state<Account>({state:'idle',name:''});let signedOut=false;
@@ -23,7 +23,14 @@
   let selected=$state<Item>();let episode=$state(1);let episodes=$state<number[]>([]);let quality=$state('720p');let qualities=$state<string[]>([]);
   let source=$state<string>();let lease:number|undefined;let video=$state<HTMLVideoElement>(undefined!);
   let danmakuEnabled=$state(false);let danmakuSession=$state<number>();
-  let danmakuItems=$state<ReturnType<typeof danmakuTimeline>>([]);
+  let danmakuSource=$state<Danmaku[]>([]);
+  let danmakuItems=$derived.by(()=>{
+    fontVersion;
+    if(!video||!danmakuSource.length)return [];
+    const context=document.createElement('canvas').getContext('2d')!;
+    context.font=`600 14px ${getComputedStyle(video).fontFamily}`;
+    return danmakuTimeline(danmakuSource,text=>context.measureText(text).width);
+  });
   let stageWidth=$state(0);
   let playing=$state(false);let position=$state(0);let duration=$state(0);let muted=$state(saved.mute);let volume=$state(saved.volume);let speed=$state(saved.speed);
   let muteChosen=$state(saved.muteChosen);
@@ -64,7 +71,7 @@
   const raw=<T,>(method:string,args:Record<string,unknown>={})=>invoke<T>('playback_call',{method,args,direct,generation});
   $effect(()=>{
     const session=danmakuSession;
-    danmakuItems=[];
+    danmakuSource=[];
     if(!active||!live||!danmakuEnabled||session===undefined)return;
     let cancelled=false;
     let retry:ReturnType<typeof setTimeout>|undefined;
@@ -74,10 +81,8 @@
         if(cancelled||!active||!live||!danmakuEnabled||session!==danmakuSession)return;
         if(data.pending){retry=setTimeout(pollDanmaku,200);return;}
         if(data.error)throw new Error(data.error);
-        const context=document.createElement('canvas').getContext('2d')!;
-        context.font=`600 14px ${getComputedStyle(video).fontFamily}`;
-        danmakuItems=danmakuTimeline(data.items??[],text=>context.measureText(text).width);
-        if(!danmakuItems.length)notice('本集暂无弹幕');
+        danmakuSource=data.items??[];
+        if(!danmakuSource.length)notice('本集暂无弹幕');
       }catch{
         if(!cancelled&&active&&live&&danmakuEnabled&&session===danmakuSession)notice('弹幕加载失败',true);
       }

@@ -5,12 +5,32 @@ static CURRENT: std::sync::Mutex<Option<crate::shortcut::Shortcut>> = std::sync:
 static CAPTURING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn pick_books(window: &WebviewWindow) -> Result<Vec<String>, String> {
+    pick_files(
+        window,
+        "导入小说",
+        "小说文件 (*.txt;*.epub)\0*.txt;*.epub\0\0",
+        true,
+    )
+}
+pub fn pick_font(window: &WebviewWindow) -> Result<Option<String>, String> {
+    pick_files(
+        window,
+        "导入字体",
+        "TrueType 字体 (*.ttf)\0*.ttf\0\0",
+        false,
+    )
+    .map(|paths| paths.into_iter().next())
+}
+fn pick_files(
+    window: &WebviewWindow,
+    title: &str,
+    filter: &str,
+    multiple: bool,
+) -> Result<Vec<String>, String> {
     use windows_sys::Win32::UI::Controls::Dialogs::*;
     let mut buffer = vec![0u16; 32768];
-    let filter: Vec<u16> = "小说文件 (*.txt;*.epub)\0*.txt;*.epub\0\0"
-        .encode_utf16()
-        .collect();
-    let title: Vec<u16> = "导入小说\0".encode_utf16().collect();
+    let filter: Vec<u16> = filter.encode_utf16().collect();
+    let title: Vec<u16> = title.encode_utf16().chain([0]).collect();
     let mut dialog: OPENFILENAMEW = unsafe { std::mem::zeroed() };
     dialog.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
     dialog.hwndOwner = window.hwnd().map_err(|_| "窗口未就绪")?.0 as _;
@@ -19,7 +39,7 @@ pub fn pick_books(window: &WebviewWindow) -> Result<Vec<String>, String> {
     dialog.lpstrFile = buffer.as_mut_ptr();
     dialog.nMaxFile = buffer.len() as u32;
     dialog.Flags = OFN_EXPLORER
-        | OFN_ALLOWMULTISELECT
+        | if multiple { OFN_ALLOWMULTISELECT } else { 0 }
         | OFN_FILEMUSTEXIST
         | OFN_PATHMUSTEXIST
         | OFN_NOCHANGEDIR

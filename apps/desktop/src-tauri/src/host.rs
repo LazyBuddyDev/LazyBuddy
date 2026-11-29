@@ -524,6 +524,7 @@ pub async fn settings(
         let previous = state.preferences();
         value.window = previous.window;
         if !value.shortcut.supported()
+            || !value.valid_typography()
             || !value.valid_attention()
             || !(0.0..=1.0).contains(&value.background_opacity)
             || !(0.0..=1.0).contains(&value.card_opacity)

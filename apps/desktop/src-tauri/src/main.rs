@@ -8,6 +8,7 @@ use std::sync::{
 use tauri::{Emitter, Manager};
 mod bilibili;
 mod dock;
+mod fonts;
 mod host;
 mod platform;
 mod playback;
@@ -418,6 +419,9 @@ fn main() {
             reader::reader_pick,
             reader::reader_checkpoint,
             host::settings,
+            fonts::fonts_list,
+            fonts::font_import,
+            fonts::font_read,
             host::set_startup,
             host::open_link,
             host::check_update,

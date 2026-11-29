@@ -1117,4 +1117,28 @@ dialog.dialog-surface::backdrop{background:#0005}
 
 .feature-error{font-size:12px;margin:12px 14px;overflow-wrap:anywhere;color:var(--danger)}
 
+/* Host typography overrides stay out of feature-owned text sizes. */
+.toolbar, .settings-layout, .module-page { font-size: var(--font-interface,13px); }
+.toolbar .identity strong { font-size: var(--font-brand,17px); }
+.toolbar .root-selector select { font-size: var(--font-interface,13px); }
+.module-page h1 { font-size: var(--font-page_title,30px); }
+.settings-layout .settings-content h1 { font-size: var(--font-settings_title,20px); line-height:1.4; }
+.settings-layout .settings-content h2 { font-size: var(--font-section_title,15px); }
+.settings-layout .settings-nav button { font-size: var(--font-navigation,12px); }
+.settings-layout .setting-row { font-size: var(--font-label,12px); line-height:max(20px,calc(var(--font-label,12px)*1.5)); }
+.settings-layout .setting-row > :is(strong,label,span) { font-size: var(--font-label,12px); }
+.settings-layout .setting-row p, .settings-layout .settings-content > p { font-size: var(--font-description,11px); }
+.settings-layout .setting-row button { font-size: calc(var(--font-control,12px)*11/12); }
+.settings-layout .setting-row select, .settings-layout .setting-row input[type="number"] { font-size: var(--font-control,12px); min-height:calc(var(--font-control,12px) + 18px); }
+.module-page .module-row strong { font-size: var(--font-module_title,13px); }
+.module-page .version, .module-page .module-progress span { font-size: var(--font-module_meta,11px); }
+.module-page .row-actions button { font-size: var(--font-module_action,11px); }
+.info-bar { font-size: var(--font-footer,10px); }
+@media(max-width:600px){
+  .toolbar .identity strong{font-size:calc(var(--font-brand,17px)*13/17)}
+  .toolbar .root-selector select{font-size:calc(var(--font-interface,13px)*12/13)}
+  .module-page h1{font-size:calc(var(--font-page_title,30px)*.9)}
+  .settings-layout .settings-nav button{font-size:calc(var(--font-navigation,12px)*11/12)}
+}
+
 .video-top .video-title { flex: 1; min-width: 0; }

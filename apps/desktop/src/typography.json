@@ -1,0 +1,15 @@
+[
+  {"id":"interface","label":"公共默认文字","default":13,"min":8,"max":28},
+  {"id":"brand","label":"顶部应用名称","default":17,"min":8,"max":28},
+  {"id":"page_title","label":"功能管理标题","default":30,"min":12,"max":48},
+  {"id":"section_title","label":"关于页次级标题","default":15,"min":8,"max":32},
+  {"id":"settings_title","label":"全局设置标题","default":20,"min":12,"max":40},
+  {"id":"navigation","label":"设置分类导航","default":12,"min":8,"max":24},
+  {"id":"label","label":"设置项名称","default":12,"min":8,"max":24},
+  {"id":"description","label":"设置说明文字","default":11,"min":8,"max":24},
+  {"id":"control","label":"设置控件文字","default":12,"min":8,"max":24},
+  {"id":"module_title","label":"功能模块名称","default":13,"min":8,"max":28},
+  {"id":"module_meta","label":"模块版本与进度","default":11,"min":8,"max":24},
+  {"id":"module_action","label":"模块操作按钮","default":11,"min":8,"max":24},
+  {"id":"footer","label":"底部信息栏","default":10,"min":8,"max":20}
+]

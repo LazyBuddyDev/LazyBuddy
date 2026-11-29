@@ -21,6 +21,7 @@ LazyBuddy是Windows x64的Tauri/Svelte桌面宿主。前端资源嵌入EXE，Web
 | 根页面、功能管理、全局设置、提示与视图调度 | [App.svelte](../apps/desktop/src/App.svelte)、[lifecycle.ts](../apps/desktop/src/lifecycle.ts) |
 | 新闻、短剧、阅读、视频根页面 | [News.svelte](../apps/desktop/src/News.svelte)、[Hongguo.svelte](../apps/desktop/src/Hongguo.svelte)、[Reader.svelte](../apps/desktop/src/Reader.svelte)、[Bilibili.svelte](../apps/desktop/src/Bilibili.svelte) |
 | 原生启动、系统能力、宿主管理与设置持久化 | [main.rs](../apps/desktop/src-tauri/src/main.rs)、[platform.rs](../apps/desktop/src-tauri/src/platform.rs)、[host.rs](../apps/desktop/src-tauri/src/host.rs)、[preferences.rs](../apps/desktop/src-tauri/src/preferences.rs) |
+| 宿主字号、全局字体选择及受控TTF导入 | [typography.json](../apps/desktop/src/typography.json)、[FontSizes.svelte](../apps/desktop/src/FontSizes.svelte)、[FontSettings.svelte](../apps/desktop/src/FontSettings.svelte)、[fonts.ts](../apps/desktop/src/fonts.ts)、[fonts.rs](../apps/desktop/src-tauri/src/fonts.rs) |
 | 私有服务桥接 | [playback.rs](../apps/desktop/src-tauri/src/playback.rs)、[reader.rs](../apps/desktop/src-tauri/src/reader.rs)、[bilibili.rs](../apps/desktop/src-tauri/src/bilibili.rs) |
 | 包清单、精确依赖与页面模板 | [module-contract](../crates/module-contract) |
 | 模块下载、安装、更新与注册表 | [module-manager](../crates/module-manager) |
