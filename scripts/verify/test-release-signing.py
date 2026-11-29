@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 ROOT=Path(__file__).resolve().parents[2]
+(ROOT/'tmp').mkdir(exist_ok=True)
 spec=importlib.util.spec_from_file_location('release_signing',ROOT/'scripts/release-signing.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class Signing(unittest.TestCase):
  def test_existing_signer_runtime_is_accepted_only_with_exact_dependency(self):
