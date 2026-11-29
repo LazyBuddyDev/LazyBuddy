@@ -75,7 +75,7 @@ def validate(payload, kind, version):
             raise ValueError('Invalid module catalog')
         entries = {}
         for row in v['packages']:
-            if (not isinstance(row,dict) or row.get('id') not in {'news','hongguo','reader','bilibili','python-runtime'}
+            if (not isinstance(row,dict) or row.get('id') not in {'news','hongguo','reader','bilibili','python-runtime','hongguo-signer'}
                 or row['id'] in entries or row.get('target') != 'windows-x86_64'
                 or not package_version(row.get('version'))
                 or not github_asset(row.get('url','')) or not digest(row.get('sha256'))

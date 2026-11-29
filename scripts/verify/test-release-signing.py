@@ -6,6 +6,11 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 ROOT=Path(__file__).resolve().parents[2]
 spec=importlib.util.spec_from_file_location('release_signing',ROOT/'scripts/release-signing.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class Signing(unittest.TestCase):
+ def test_existing_signer_runtime_is_accepted_only_with_exact_dependency(self):
+  catalog=json.loads((ROOT/'docs/modules/stable-v10-catalog.json').read_bytes())
+  m.validate(json.dumps(catalog).encode(),'catalog','1.0.14')
+  catalog['packages']=[p for p in catalog['packages'] if p['id']!='hongguo-signer']
+  with self.assertRaises(ValueError):m.validate(json.dumps(catalog).encode(),'catalog','1.0.14')
  def fixture(self,root,key):
   for name in ('module-catalog.json','app-update-source.json'):(root/name).write_text(json.dumps({'public_key':list(key.public_key().public_bytes_raw())}))
   (root/'apps/desktop/src-tauri').mkdir(parents=True);(root/'apps/desktop/src-tauri/Cargo.toml').write_text('[package]\nversion="1.0.8"')
