@@ -69,5 +69,37 @@ try{
   assert.doesNotMatch(await page.locator('.notice').textContent(),/新闻请求失败/);
   assert.equal(await page.getByRole('button',{name:'复制错误信息',exact:true}).count(),0,'Normal login notice clears error');
   assert.notEqual(await page.locator('.info-bar .status-dot').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(227, 75, 75)','normal notices clear the red indicator');
+  await page.evaluate(()=>{
+    window.fixtureItems=[{id:'1',title:'春日',episodes:10,has_cover:false}];
+    window.fixturePlaybackOpen=()=>new Promise(resolve=>window.finishPlaybackOpen=resolve);
+  });
+  await page.getByRole('button',{name:'搜索',exact:true}).first().click();
+  await page.getByLabel('搜索短剧').fill('春日');
+  await page.getByLabel('搜索',{exact:true}).click();
+  await page.getByRole('button',{name:'播放春日',exact:true}).click();
+  const spinner=page.locator('.media-spinner'),loading=page.getByText('春日 第1集 加载中…',{exact:true});
+  await loading.waitFor();
+  await spinner.waitFor();
+  assert.ok(await spinner.evaluate(el=>{
+    const box=el.getBoundingClientRect(),stage=el.closest('.video-stage').getBoundingClientRect();
+    return Math.abs(box.x+box.width/2-stage.x-stage.width/2)<1&&Math.abs(box.y+box.height/2-stage.y-stage.height/2)<1;
+  }));
+  assert.notEqual(await spinner.evaluate(el=>getComputedStyle(el,'::before').animationName),'none');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await spinner.evaluate(el=>getComputedStyle(el,'::before').animationName),'none');
+  await page.evaluate(()=>window.finishPlaybackOpen({error:'fixture_playback_failed'}));
+  await page.getByRole('button',{name:'重试播放',exact:true}).waitFor();
+  await page.getByRole('button',{name:'复制错误信息',exact:true}).waitFor();
+  assert.equal(await spinner.count(),0);
+  assert.equal(await loading.count(),0);
+  await page.getByRole('button',{name:'重试播放',exact:true}).click();
+  await loading.waitFor();
+  await page.getByLabel('选择功能').selectOption('news');
+  await page.waitForSelector('.source-card');
+  await page.evaluate(()=>window.finishPlaybackOpen({error:'fixture_late_failure'}));
+  assert.equal(await spinner.count(),0);
+  assert.equal(await loading.count(),0);
+  assert.doesNotMatch(await page.locator('.notice').textContent(),/春日|fixture_late_failure/);
+  console.log('Playback loading reaches the footer and centered spinner, honors reduced motion, and clears on error or feature switch.');
   console.log('Root switch clears the other feature notice and keeps current feature errors visible.');
 }finally{await browser?.close();await server.close();await rm(scratch,{recursive:true,force:true});}

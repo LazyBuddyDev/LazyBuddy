@@ -22,6 +22,12 @@ try{
   await page.getByRole('button',{name:'播放春日',exact:true}).click();
   const video=page.locator('video');
   await page.waitForFunction(()=>{const v=document.querySelector('video');return v&&!v.paused&&v.currentTime>0;});
+  const spinner=page.locator('.media-spinner');
+  assert.equal(await spinner.count(),0);
+  await video.dispatchEvent('waiting');
+  await spinner.waitFor({state:'visible'});
+  await video.dispatchEvent('playing');
+  await spinner.waitFor({state:'detached'});
   await video.click({position:{x:15,y:200}});
   await page.waitForFunction(()=>document.querySelector('video').paused);
   await page.mouse.move(-20,-20);

@@ -36,7 +36,11 @@
   let muteChosen=$state(saved.muteChosen);
   let playerLoading=$state(false);let seeking=$state<number|null>(null);
   let playbackError=$state(false);
+  let buffering=$state(false);
   let watched=0;let lastCheckpoint=0;let epoch=0;let playRequest=0;let live=$state(false);let timer:ReturnType<typeof setTimeout>|undefined;let frame:number|undefined;
+  const playerTitle=$derived(`${selected?.title??''} 第${episode}集`);
+  const showLoader=$derived(active&&live&&!accountOnly&&mode==='player'&&!playbackError&&(playerLoading||(playing&&buffering)));
+  export function loadingNotice(){return showLoader?`${playerTitle} 加载中…`:undefined;}
   let cancelMetadata:(()=>void)|undefined;let history=$state<Record<string,{episode:number;time:number}>>({});
   let opening:Promise<Playback>|undefined;
   let prefetchedLease:number|undefined;
@@ -123,7 +127,7 @@
     const data=await raw<Playback>('playback.checkpoint',{session:lease,position:watched,duration,final});
     if(data.progress_error)notice(message(data.progress_error),true);
   }
-  function detach(){danmakuSession=undefined;seeking=null;resetBoost();cancelMetadata?.();stopFrames();frameTarget=null;playing=false;if(video){video.pause();video.removeAttribute('src');video.load();}source=undefined;}
+  function detach(){danmakuSession=undefined;seeking=null;resetBoost();cancelMetadata?.();stopFrames();frameTarget=null;playing=false;buffering=false;if(video){video.pause();video.removeAttribute('src');video.load();}source=undefined;}
   export async function suspend(retain=false){
     syncAfterFavorites=false;
     const wasLive=live;resetBoost();live=false;epoch++;playRequest++;clearTimeout(timer);timer=undefined;
@@ -158,7 +162,12 @@
     if(signedOut&&account.state==='idle'){notice('红果账号未登录');return;}
     busy=true;
     try{
-      if(mode==='player'&&lease!==undefined&&!accountOnly){await attach(await raw<Playback>('playback.resume',{session:lease}),ticket);return;}
+      if(mode==='player'&&lease!==undefined&&!accountOnly){
+        playerLoading=true;playbackError=false;
+        try{await attach(await raw<Playback>('playback.resume',{session:lease}),ticket);}
+        finally{if(valid(ticket)&&mode==='player')playerLoading=false;}
+        return;
+      }
       lease=undefined;
       const data=await raw<Account>('account.restore');if(!valid(ticket))return;
       signedOut=data.state==='idle'&&!data.error;account=data;
@@ -281,7 +290,7 @@
       playerError(data.error??(code===4?'browser_format_unsupported':code===3?'browser_decode_failed':'media_network_error'),'浏览器播放');
     }catch(error){if(valid(ticket))warn(error);}
   }
-  async function leavePlayer(){playRequest++;pause();const pending=opening;await checkpoint(true).catch(warn);detach();const old=lease;lease=undefined;mode='list';
+  async function leavePlayer(){playRequest++;playerLoading=false;pause();const pending=opening;await checkpoint(true).catch(warn);detach();const old=lease;lease=undefined;mode='list';
     try{const session=old??(pending? (await pending).session:undefined);if(session!==undefined)await raw('playback.close',{session});}catch(error){if(String(error)!=='media_not_loaded')warn(error);}}
   async function changeEpisode(value:number){if(value===episode)return;await checkpoint(true).catch(warn);episode=value;position=watched=0;await load(true);}
   async function changeQuality(value:string){requestedQuality=quality=value;position=video?.currentTime??position;await load(!source||!!video?.error||playing);}
@@ -299,7 +308,9 @@
     <section class="content-width feature-page feature-settings">{@render tabs()}<div class="settings-actions"><button onclick={login} disabled={!active||!live||busy||loginPending(account.state)}>登录</button></div></section>
   {:else if mode==='player'}
     <section class="player-page"><div class="video-stage" class:paused={!playing} bind:clientWidth={stageWidth}>
-      <video class="focus-inset" role="button" tabindex="0" onclick={toggle} onkeydown={event=>{if(event.code==='Enter'&&!event.repeat){event.preventDefault();void toggle();}}} onpointerdown={hold} onpointerup={release} onpointercancel={resetBoost} onlostpointercapture={resetBoost} oncontextmenu={event=>event.preventDefault()} bind:this={video} src={source} preload="metadata" crossorigin="anonymous" playsinline bind:muted bind:volume ontimeupdate={()=>{if(video.readyState>0&&seeking===null&&frameTarget===null)position=video.currentTime;}} onplay={()=>{if(!live){video.pause();return;}playing=true;frames();}} onpause={()=>{seeking=null;resetBoost();playing=false;stopFrames();}} onended={ended} onerror={videoError} aria-label="红果短剧视频"><track kind="captions"/></video>
+      <video class="focus-inset" role="button" tabindex="0" onclick={toggle} onkeydown={event=>{if(event.code==='Enter'&&!event.repeat){event.preventDefault();void toggle();}}} onpointerdown={hold} onpointerup={release} onpointercancel={resetBoost} onlostpointercapture={resetBoost} oncontextmenu={event=>event.preventDefault()} bind:this={video} src={source} preload="metadata" crossorigin="anonymous" playsinline bind:muted bind:volume ontimeupdate={()=>{if(video.readyState>0&&seeking===null&&frameTarget===null)position=video.currentTime;}} onplay={()=>{if(!live){video.pause();return;}playing=true;frames();}}
+        onwaiting={()=>buffering=true} onplaying={()=>buffering=false}
+        onpause={()=>{buffering=false;seeking=null;resetBoost();playing=false;stopFrames();}} onended={ended} onerror={videoError} aria-label="红果短剧视频"><track kind="captions"/></video>
       {#if active&&live&&danmakuEnabled&&danmakuSession!==undefined&&danmakuItems.length}
         <div class="danmaku-overlay" aria-hidden="true">
           {#each danmakuItems.filter(item=>position*1000>=item.offset_ms&&(position-item.offset_ms/1000)*DANMAKU_SPEED<stageWidth+item.width) as item (item)}
@@ -308,7 +319,7 @@
           {/each}
         </div>
       {/if}
-      <MediaControls title={`${selected?.title??''} 第${episode}集`} {playing} loading={playerLoading} failed={playbackError} {position} {duration} bind:seeking seekable={!!source} previousDisabled={adjacent(episodes,episode,-1)===undefined} nextDisabled={adjacent(episodes,episode,1)===undefined} onback={leavePlayer} ontoggle={toggle} onprevious={()=>{const value=adjacent(episodes,episode,-1);if(value!==undefined)void changeEpisode(value);}} onnext={()=>{const value=adjacent(episodes,episode,1);if(value!==undefined)void changeEpisode(value);}} onseek={commitSeek} {volume} {muted} onmute={()=>{muteChosen=true;muted=!muted;}} onvolume={setVolume}>
+      <MediaControls title={playerTitle} {playing} loading={playerLoading} {showLoader} failed={playbackError} {position} {duration} bind:seeking seekable={!!source} previousDisabled={adjacent(episodes,episode,-1)===undefined} nextDisabled={adjacent(episodes,episode,1)===undefined} onback={leavePlayer} ontoggle={toggle} onprevious={()=>{const value=adjacent(episodes,episode,-1);if(value!==undefined)void changeEpisode(value);}} onnext={()=>{const value=adjacent(episodes,episode,1);if(value!==undefined)void changeEpisode(value);}} onseek={commitSeek} {volume} {muted} onmute={()=>{muteChosen=true;muted=!muted;}} onvolume={setVolume}>
         {#snippet headerActions()}
           <button class="video-favorite" aria-label={isFavorite(selected?.id)?'取消收藏':'收藏'} title={isFavorite(selected?.id)?'取消收藏':'收藏'} onclick={()=>selected&&favorite(selected)} disabled={account.operation==='pending'}><Icon name="star" filled={isFavorite(selected?.id)}/></button>
         {/snippet}

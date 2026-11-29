@@ -29,6 +29,7 @@ window.__TAURI_INTERNALS__={transformCallback:callback=>callbacks.push(callback)
    if(args.method==='progress.read')return {history:{}};
    if(args.method==='progress.sync')return {state:'signed_in',name:'用户样例',history:{},operation:null};
    if(args.method==='favorites.read')return {state:'signed_in',name:'用户样例',favorites:window.fixtureItems??[]};
+   if(args.method==='playback.open'&&window.fixturePlaybackOpen)return window.fixturePlaybackOpen();
    return {};
  }
  if(command==='reader_pick')return ['C:\\fixture\\样例.txt'];

@@ -29,6 +29,11 @@
   let notice=$state('正在启动');let updateReady=$state(false);let appUpdates=$state(false);let appVersion=$state('');let page:HTMLElement;let sequence=0;let lastAccountPage=false;
   let noticeError=$state(false);let copyState=$state('复制错误信息');
   let errorStack=$state('');let noticeSequence=0;
+  const loadingNotice=$derived(section==='content'&&visible&&!docked&&!changing
+    ? (root==='hongguo'?realHongguo?.loadingNotice():root==='bilibili'?bilibili?.loadingNotice():undefined)
+    : undefined);
+  const infoText=$derived(preferencesReadOnly?'设置文件保留，当前为只读模式':loadingNotice??notice.split('\n')[0]);
+  const infoError=$derived(preferencesReadOnly||(!loadingNotice&&noticeError));
   const errorText=$derived((preferencesReadOnly?'设置文件无法读取，使用临时默认值。修复文件并重启后可保存。\n':'')+notice+(errorStack?'\n'+errorStack:''));
   function setNotice(text:string,error=false){
     const ticket=++noticeSequence;notice=text;noticeError=error;copyState='复制错误信息';errorStack='';
@@ -159,8 +164,8 @@
 {/if}
 </main>
 <footer class="info-bar" aria-live="polite">
-  <span class="status-dot" class:error={noticeError||preferencesReadOnly} role="img" aria-label={noticeError||preferencesReadOnly?'错误':'正常'}></span>
-  <span class="notice-group"><span class="notice" title={preferencesReadOnly?'设置文件保留，当前为只读模式':notice.split('\n')[0]}>{preferencesReadOnly?'设置文件保留，当前为只读模式':notice.split('\n')[0]}</span>{#if noticeError||preferencesReadOnly}<button class="copy-error" aria-label={copyState} title={copyState==='复制错误信息'?'拷贝错误信息发给开发者':copyState} onclick={copyError}><Icon name={copyState==='已复制'?'check':copyState==='复制失败'?'close':'copy'} size={12}/></button>{/if}</span>
+  <span class="status-dot" class:error={infoError} role="img" aria-label={infoError?'错误':'正常'}></span>
+  <span class="notice-group"><span class="notice" title={infoText}>{infoText}</span>{#if infoError}<button class="copy-error" aria-label={copyState} title={copyState==='复制错误信息'?'拷贝错误信息发给开发者':copyState} onclick={copyError}><Icon name={copyState==='已复制'?'check':copyState==='复制失败'?'close':'copy'} size={12}/></button>{/if}</span>
   <span class="footer-actions">{#if appUpdates&&updateReady}<button class="attention-anchor" aria-label="重启更新" title="重启更新" use:attentionTarget={attentionOptions('app.update')} onclick={()=>call('apply_update').catch(error=>setNotice(String(error),true))}><Icon name="refresh" size={12}/><AttentionDot active={unread('app.update').length>0} label="应用更新已就绪，悬停清除提醒"/></button>{/if}<button class="log-button" aria-label="打开日志" title="用默认程序打开当前日志文件" onclick={()=>call('open_logs').catch(error=>setNotice(String(error),true))}><Icon name="log" size={12}/></button></span>
 </footer>
 </div>
