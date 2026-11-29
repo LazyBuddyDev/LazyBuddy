@@ -151,7 +151,7 @@
     if(loginPending(account.state))account={state:'idle',name:''};
     else account={...account,qr_png:''};
   }
-  async function attach(data:Playback,ticket:number){
+  async function attach(data:Playback,ticket:number,startAt:number){
     if(!valid(ticket)||!data.resource)return;
     lease=data.session;episodes=data.episodes??episodes;qualities=qualityLabels(data.available_qualities??[]);
     const element=video;
@@ -163,7 +163,7 @@
     });
     source=data.resource.url;await tick();await ready;
     if(!valid(ticket))return;
-    duration=element.duration;element.playbackRate=speed;position=Math.min(position,Math.max(0,duration-.05));frameTarget=position;frames();element.currentTime=position;
+    duration=element.duration;element.playbackRate=speed;seekTo(Math.min(startAt,Math.max(0,duration-.05)));
     const actual=qualities.find(value=>Number.parseInt(value)===Math.min(element.videoWidth,element.videoHeight));
     if(actual)quality=actual;
     danmakuSession=data.danmaku?data.session:undefined;
@@ -178,13 +178,13 @@
       if(mode==='player'&&lease!==undefined&&!accountOnly){
         playerLoading=true;playbackError=false;
         try{
-          const session=lease;
+          const session=lease,startAt=position;
           if(refresh==='handoff'&&account.progress_handoff&&selected){
             captureHandoff(selected.id);
             await syncProgress(refresh,session);
           }
           if(valid(ticket)){
-            await attach(await raw<Playback>('playback.resume',{session}),ticket);
+            await attach(await raw<Playback>('playback.resume',{session}),ticket,startAt);
             if(valid(ticket)&&account.operation==='pending')poll(ticket);
           }
         }
@@ -320,7 +320,7 @@
     catch(error){if(valid(ticket)){favoritesPending=false;favoriteChange=null;warn(error);}}
   }
   async function open(item:Item){clearResumeUpdate();if(selected?.id!==item.id)episodes=[];selected=item;episode=history[item.id]?.episode??1;position=history[item.id]?.time??0;watched=position;duration=0;mode='player';await tick();await load(true);}
-  async function load(autoplay:boolean){
+  async function load(autoplay:boolean,startAt=position){
     if(!selected||!live)return;
     const request=++playRequest;playerLoading=true;playbackError=false;quality=requestedQuality;const ticket=epoch;const current=()=>valid(ticket)&&request===playRequest;detach();lease=undefined;qualities=[];
     let stage='取源与媒体准备';
@@ -332,7 +332,7 @@
       if(!current())return;
       if(data.error)throw new Error(data.error);
       if(!data.prepared){await raw('playback.close',{session:lease});lease=undefined;throw new Error('媒体资源准备超时');}
-      stage='浏览器加载媒体';await attach(data,ticket);if(!current())return;
+      stage='浏览器加载媒体';await attach(data,ticket,startAt);if(!current())return;
       if(autoplay){await video.play();if(!current())return;}
       notice(`${selected.title} 第${episode}集`);
     }catch(error){if(current()){playbackError=true;playerError(error,stage);}}finally{if(current())playerLoading=false;}
@@ -366,7 +366,7 @@
       else notice('已从本机续播，本机断点未写回云端');
     }
     if(next.episode!==episode||playbackError||!source||video.error){
-      episode=next.episode;position=watched=next.time;duration=0;await load(true);return;
+      episode=next.episode;position=watched=next.time;duration=0;await load(true,next.time);return;
     }
     seekTo(Math.min(next.time,Math.max(0,duration-.05)));
     await toggle();
@@ -378,11 +378,10 @@
   }
   export function pause(){cancelPrefetch();seeking=null;resetBoost();if(video)video.pause();stopFrames();playing=false;}
   function seekTo(target:number){
-    clearResumeUpdate();
     position=target;frameTarget=target;seeking=null;frames();video.currentTime=target;
   }
-  function commitSeek(){if(seeking!==null&&source)seekTo(seeking);}
-  export function seekRelative(delta:number){if(video&&source)seekTo(Math.max(0,Math.min(duration,video.currentTime+delta)));}
+  function commitSeek(){if(seeking!==null&&source){clearResumeUpdate();seekTo(seeking);}}
+  export function seekRelative(delta:number){if(video&&source){clearResumeUpdate();seekTo(Math.max(0,Math.min(duration,video.currentTime+delta)));}}
   async function videoError(){
     if(!live||!source||!video?.error)return;
     playing=false;cancelPrefetch();playbackError=true;stopFrames();
@@ -467,7 +466,7 @@
 {/if}
 
 <style>
-  .resume-banner{position:absolute;z-index:3;inset:56px auto auto 12px;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;background:var(--surface-base);color:var(--text);border:1px solid var(--line)}
+  .resume-banner{position:absolute;z-index:3;inset:56px 0 auto;margin-inline:auto;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;background:var(--surface-base);color:var(--text);border:1px solid var(--line);border-radius:12px}
   .resume-banner p{min-width:0;margin:0}
   .resume-actions{display:flex;flex-wrap:wrap;gap:8px}
   .danmaku-overlay{position:absolute;inset:52px 0 auto;height:88px;overflow:hidden;pointer-events:none}

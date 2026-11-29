@@ -3,6 +3,7 @@
   let active=$state(true),showing=$state(true),accountOnly=$state(false);let component:Hongguo;
   const delay=600;const enabled=!new URLSearchParams(location.search).has('baseline');
   const handoff=new URLSearchParams(location.search).has('handoff');
+  const restored=new URLSearchParams(location.search).has('restored');
   let session=0,current=1,readyAt=0,next:number|undefined,warmAt=0;
   let offset=0;const clock=performance.now.bind(performance);
   if(handoff)Object.defineProperty(performance,'now',{value:()=>clock()+offset});
@@ -10,7 +11,7 @@
   let local:{episode:number;time:number;updated:number}|undefined;
   let pending=false;
   const fixture={calls:[] as any[],notices:[] as string[],async visible(value:boolean,elapsed=0){offset+=elapsed;active=value;await tick();},async settings(value:boolean){active=false;await tick();accountOnly=value;active=true;},nextReady:()=>next===current+1&&performance.now()>=warmAt,
-    phoneProgress(episode:number){result={episode,time:.6,updated:Date.now()/1000+1};},syncPending:()=>pending};
+    phoneProgress(episode:number){result={episode,time:2.125,updated:Date.now()/1000+1};},syncPending:()=>pending};
   (window as any).fixture=fixture;
   const snapshot=()=>({session,series:'1',episode:current,loading:performance.now()<readyAt,prepared:performance.now()>=readyAt,episodes:[1,2,3],available_qualities:[360],danmaku:true,resource:performance.now()>=readyAt?{url:`/tests/prefetch-fixture.mp4?episode=${current}`,mime:'video/mp4'}:null});
   (window as any).__TAURI_INTERNALS__={invoke:async(command:string,request:any)=>{
@@ -19,7 +20,7 @@
     if(method==='progress.read')return {history:{}};
     if(method==='progress.sync'){
       pending=!!args.handoff;
-      return {state:'signed_in',operation:pending?'pending':null,history:{}};
+      return {state:'signed_in',operation:pending?'pending':null,history:restored?{1:{episode:2,time:2.125,updated:Date.now()/1000}}:{}};
     }
     if(method==='account.status'&&pending){
       if(!result)return {state:'signed_in',operation:'pending',operation_method:'progress.sync'};

@@ -104,6 +104,24 @@ try{
  assert.equal(await page.evaluate(()=>fixture.calls.filter(c=>c.method==='danmaku.read').length),reads);
  assert.deepEqual(errors,[]);await page.close();
  console.log('Passed: danmaku fixed pixel speed at narrow/wide sizes, multiple comments per lane with spacing, pause/seek, default off, toggle, episode changes and hidden silence.');
+ async function recordPlaybackStart(page){
+  await page.evaluate(()=>document.addEventListener('play',event=>{
+   if(event.target instanceof HTMLVideoElement)window.fixture.playbackStart=event.target.currentTime;
+  },{capture:true,once:true}));
+ }
+ async function assertRemotePosition(page){
+  await page.waitForFunction(()=>fixture.playbackStart!==undefined);
+  assert.equal(await page.getByLabel('选集',{exact:true}).inputValue(),'2');
+  assert.ok(await page.evaluate(()=>Math.abs(fixture.playbackStart-2.125)<.15),'playback begins at the remote position');
+ }
+ const restored=await browser.newPage();
+ await restored.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/hongguo-prefetch-fixture.html?handoff&restored`);
+ await restored.getByRole('button',{name:'收藏',exact:true}).click();
+ await restored.getByText('看到第 2 集',{exact:false}).waitFor();
+ await recordPlaybackStart(restored);
+ await restored.getByRole('button',{name:'播放连播样例',exact:true}).click();
+ await assertRemotePosition(restored);
+ await restored.close();
  for(const choice of ['remote','local','late','leave']){
   const late=choice==='late';
   const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(String(e)));
@@ -129,14 +147,15 @@ try{
    assert.ok(await banner.evaluate(element=>{
     const banner=element.getBoundingClientRect(),stage=element.parentElement.getBoundingClientRect();
     const text=element.querySelector('p').getBoundingClientRect(),actions=element.querySelector('.resume-actions').getBoundingClientRect();
-    return banner.width<stage.width*.65&&actions.left-text.right>=0&&actions.left-text.right<=16;
+    return banner.width<stage.width*.65&&actions.left-text.right>=0&&actions.left-text.right<=16
+      &&Math.abs((banner.left+banner.right)-(stage.left+stage.right))<=2&&parseFloat(getComputedStyle(element).borderRadius)>0;
    }),'handoff banner hugs its text and actions in a wide player');
    await page.setViewportSize({width:440,height:620});
    assert.ok(await banner.evaluate(element=>{
     const banner=element.getBoundingClientRect(),stage=element.parentElement.getBoundingClientRect();
     return banner.left>=stage.left&&banner.right<=stage.right&&element.scrollWidth<=element.clientWidth;
    }),'handoff banner fits the narrow player');
-   assert.match(await banner.innerText(),/手机已看到第 2 集 00:00，本机停在第 1 集 \d\d:\d\d/);
+   assert.match(await banner.innerText(),/手机已看到第 2 集 00:02，本机停在第 1 集 \d\d:\d\d/);
    await page.getByRole('button',{name:'播放',exact:true}).click();
    assert.equal(await page.locator(':focus').innerText(),'从本机续播');
    assert.equal(await page.locator('video').evaluate(v=>v.paused),true);
@@ -147,11 +166,15 @@ try{
     await page.close();continue;
    }
    if(choice==='local')await page.keyboard.press('Space');
-   else await banner.getByRole('button',{name:'从手机断点续播'}).click();
+   else{
+    await recordPlaybackStart(page);
+    await banner.getByRole('button',{name:'从手机断点续播'}).click();
+   }
   }else await page.getByRole('button',{name:'播放',exact:true}).click();
   await page.waitForFunction(episode=>{
    const v=document.querySelector('video');return v&&!v.paused&&v.getAttribute('src')?.includes(`episode=${episode}`);
   },choice==='remote'?2:1);
+  if(choice==='remote')await assertRemotePosition(page);
   if(late){
    await page.evaluate(()=>fixture.phoneProgress(2));
    await page.waitForFunction(()=>!fixture.syncPending());
