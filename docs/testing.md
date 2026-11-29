@@ -25,6 +25,7 @@ cargo test --locked -p lazybuddy host::tests
 | 平台视觉、公共工具栏、主题与窄窗口 | `apps/desktop/tests/news-design.mjs` |
 | 统一页签、集合工具栏、列表/网格与封面状态 | `apps/desktop/tests/hongguo-views.mjs` |
 | 画面点击、音量浮层与媒体快捷键 | `apps/desktop/tests/video-click.mjs` |
+| 红果跨设备续播、精确起播时间、迟到结果和横幅布局 | `apps/desktop/tests/hongguo-prefetch.mjs`（使用本地合成视频） |
 | 公共焦点输入方式、指针+按键、Tab/ShiftTab、编辑/录入与监听清理 | `apps/desktop/tests/focus-navigation.mjs`、`apps/desktop/tests/focus-navigation.test.ts` |
 | 来源选择、分页重置、同书号隔离、正文派发及App接入端声明（旧网页试读来源隐藏） | `apps/desktop/tests/reader-sources.mjs` |
 | 书架和浏览记录按页读取、跨页筛选、返回缓存、旧包兼容与迟到隔离 | `apps/desktop/tests/reader-library.mjs` |
