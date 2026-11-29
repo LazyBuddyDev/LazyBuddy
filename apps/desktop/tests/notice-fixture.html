@@ -18,7 +18,7 @@ window.__TAURI_INTERNALS__={transformCallback:callback=>callbacks.push(callback)
   const font={id:'a'.repeat(64),name:'本地Arial样例'};localStorage.setItem('fixture.fonts',JSON.stringify([font,{id:'b'.repeat(64),name:'损坏字体样例'}]));return font;
  }
  if(window.fixtureTypography&&command==='font_read')return args.id==='a'.repeat(64)?await(await fetch('/tests/font-fixture.ttf')).arrayBuffer():new Uint8Array([1,2,3]).buffer;
- if(command==='module_call')return {entries:window.fixtureModules??[],installed:[{id:'news',name:'新闻速览'},{id:'hongguo',name:'红果短剧'},...(window.fixtureReader?[{id:'reader',name:'小说'}]:[])],catalog_ready:true};
+ if(command==='module_call')return {entries:window.fixtureModules??[],installed:[{id:'news',name:'新闻速览'},{id:'hongguo',name:'红果短剧'},...(window.fixtureReader?[{id:'reader',name:'小说'}]:[]),...(window.fixtureBilibili?[{id:'bilibili',name:'B站'}]:[])],catalog_ready:true};
  if(command==='update_status')return {ready:!!window.fixtureUpdateReady,build:window.fixtureUpdateReady?(window.fixtureUpdateBuild??'1.0.7:fixture-build'):null};
  if(command==='toggle_pin')return window.fixturePinned=!window.fixturePinned;
  if(command==='snapshot')return {version:'9.8.7',media_route:'browser_service',view:{root:'hongguo',section:'content',visible:true,generation}};
@@ -30,6 +30,13 @@ window.__TAURI_INTERNALS__={transformCallback:callback=>callbacks.push(callback)
    if(args.method==='progress.sync')return {state:'signed_in',name:'用户样例',history:{},operation:null};
    if(args.method==='favorites.read')return {state:'signed_in',name:'用户样例',favorites:window.fixtureItems??[]};
    if(args.method==='playback.open'&&window.fixturePlaybackOpen)return window.fixturePlaybackOpen();
+   return {};
+ }
+ if(window.fixtureBilibili&&command==='bilibili_call'){
+   if(args.method==='account.get')return {state:'signed_in',name:'',qr_image:'',attempt:0};
+   if(args.method==='task.status')return {job:1,status:'complete',result:args.args.job===2?{items:[{id:'BV1oJ41137oE',title:'字号样例视频',author:'UP',duration:'3:20'}],has_more:false}:{state:'signed_in',name:'',qr_image:'',attempt:0}};
+   if(args.method==='account.restore')return {job:1,status:'pending'};
+   if(args.method==='recommend')return {job:2,status:'pending'};
    return {};
  }
  if(command==='reader_pick')return ['C:\\fixture\\样例.txt'];

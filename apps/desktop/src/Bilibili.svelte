@@ -1,9 +1,11 @@
 <script lang="ts">
+  import FeatureFontSizes from "./FeatureFontSizes.svelte";
+  import {featureFontStyle} from "./feature-typography";
   import {errorFrames} from './error-stack';
   import {invoke} from '@tauri-apps/api/core';
   import {onDestroy,tick,untrack} from 'svelte';
   import Icon from './Icon.svelte';import MediaControls from './MediaControls.svelte';
-  let {active,showing,settings,generation,notice,settingsChange}:{active:boolean;showing:boolean;settings:boolean;generation:number;notice:(text:string,error?:boolean)=>void;settingsChange:(value:boolean)=>void}=$props();
+  let {fontSizes={},saveFontSizes=async()=>false,fontsReadOnly=false,active,showing,settings,generation,notice,settingsChange}:{fontSizes?:Record<string,number>;saveFontSizes?:(value:Record<string,number>)=>Promise<boolean>;fontsReadOnly?:boolean;active:boolean;showing:boolean;settings:boolean;generation:number;notice:(text:string,error?:boolean)=>void;settingsChange:(value:boolean)=>void}=$props();
   type Account={state:string;name:string;qr_image:string;attempt:number};type Item={id:string;title:string;author:string;duration:string};type Episode={bvid:string;cid:string;title:string};type Media={session:number;resource:{url:string;mime:string};title:string;bvid:string;cid:string;duration:number;entries:{items:Episode[];complete:boolean}};type Listing={items:Item[];page:number;has_more:boolean;offset:string;loaded:boolean};
   const empty=():Listing=>({items:[],page:1,has_more:false,offset:'',loaded:false});let tab=$state<'home'|'search'|'following'>('home');let lists=$state({home:empty(),search:empty(),following:empty()});let fresh=0;let episodes=$state<Episode[]>([]);let current=$state<Episode>();
   let account=$state<Account>({state:'idle',name:'',qr_image:'',attempt:0});let query=$state('');let items=$derived(lists[tab].items);let more=$derived(lists[tab].has_more);let term='';let searched=$derived(lists[tab].loaded);let busy=$state(false);let failure=$state('');let selected=$state<Item>();let resource=$state<Media>();let mode=$state<'list'|'player'>('list');
@@ -84,9 +86,11 @@
   function hold(event:PointerEvent){if(event.button!==2||!playing||!video)return;video.setPointerCapture(event.pointerId);const ticket=epoch;boost=setTimeout(()=>{if(valid(ticket)&&video&&!video.paused){video.playbackRate=2;boosted=true;}},400);}
 </script>
 <svelte:window onkeydown={key} onblur={stopBoost}/>
+<div class="feature-typography feature-bilibili" style={featureFontStyle('bilibili',fontSizes)}>
+
 {#snippet tabs()}<div class="tab-bar"><div class="tabs" aria-label="B站页签">{#each [['home','推荐'],['search','搜索'],['following','动态']] as [id,label]}<button class:active={!settings&&tab===id} aria-pressed={!settings&&tab===id} title={label} onclick={()=>chooseTab(id as typeof tab)}>{label}</button>{/each}<button class:active={settings} aria-pressed={settings} title="B站设置" onclick={()=>settingsChange(true)}>设置</button></div></div>{/snippet}
 {#if showing}
- {#if settings}<section class="content-width feature-page feature-settings">{@render tabs()}<div class="settings-content"><h1>B站账号</h1><div class="settings-actions">{#if account.state==='signed_in'}<p>{account.name}</p><button class="subtle-danger" title="退出登录" disabled={busy} onclick={logout}>退出登录</button>{:else}<button title="登录" disabled={!active||busy} onclick={login}>登录</button>{/if}</div></div></section>
+ {#if settings}<section class="content-width feature-page feature-settings">{@render tabs()}<div class="settings-content"><h1>B站账号</h1><FeatureFontSizes feature="bilibili" value={fontSizes} disabled={fontsReadOnly} save={saveFontSizes} {notice}/><div class="settings-actions">{#if account.state==='signed_in'}<p>{account.name}</p><button class="subtle-danger" title="退出登录" disabled={busy} onclick={logout}>退出登录</button>{:else}<button title="登录" disabled={!active||busy} onclick={login}>登录</button>{/if}</div></div></section>
  {:else if account.state!=='signed_in'}<section class="content-width feature-page feature-settings">{@render tabs()}<div class="settings-actions"><button title="登录B站后使用推荐、搜索和动态" aria-label="登录" disabled={!active||busy||['preparing','pending','scanned'].includes(account.state)} onclick={login}>登录</button></div></section>
  {:else if mode==='player'}<section class="player-page"><div class="video-stage" class:paused={!playing}>
   <video bind:this={video} class="focus-inset" role="button" aria-label="视频画面，点击播放或暂停" tabindex="0" crossorigin="anonymous" preload="none" playsinline bind:volume bind:muted onclick={()=>toggle()} onpointerdown={hold} onpointerup={stopBoost} onpointercancel={stopBoost} onlostpointercapture={stopBoost} oncontextmenu={e=>e.preventDefault()} onplay={()=>{if(!live){video?.pause();return;}playing=true;}}
@@ -103,4 +107,5 @@
  {#if failure}<div class="feature-error" role="alert">{failure}</div>{/if}
  {#if ['preparing','pending','scanned'].includes(account.state)}<dialog class="dialog-surface qr-dialog" aria-label="扫码登录B站" use:qrModal oncancel={e=>{e.preventDefault();void cancelLogin();}}><h2>使用哔哩哔哩 App 扫码</h2>{#if account.qr_image}<img src={account.qr_image} alt="B站登录二维码"/>{/if}<button title="取消扫码登录" onclick={cancelLogin}>取消</button></dialog>{/if}
 {/if}
+</div>
 <style>.qr-dialog{align-items:center}.qr-dialog img{width:220px;height:220px;object-fit:contain;background:white}.qr-dialog button{align-self:stretch}</style>

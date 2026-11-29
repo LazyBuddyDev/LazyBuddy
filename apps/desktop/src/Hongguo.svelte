@@ -1,4 +1,6 @@
 <script lang="ts">
+  import FeatureFontSizes from "./FeatureFontSizes.svelte";
+  import {featureFontStyle} from "./feature-typography";
   import {onDestroy, tick, untrack} from 'svelte';
   import {invoke} from '@tauri-apps/api/core';
   import Icon from './Icon.svelte';import Cover from './Cover.svelte';
@@ -6,7 +8,7 @@
   import {formatTime} from './lifecycle';
   import {danmakuTimeline,DANMAKU_SPEED,type Danmaku} from './hongguo';
   import {coverPixels,watchedLabel,filterFavorites,loginPending,adjacent,message,qualityLabels,favoriteValue,playbackDetails,playerPreferences,progressRefresh,newerProgress,type CoverData,type Account,type Item,type Playback,type ProgressRefresh,type WatchProgress} from './hongguo';
-  let {active,showing,accountOnly,generation=0,fontVersion=0,notice,settingsChange}: {active:boolean;showing:boolean;accountOnly:boolean;generation?:number;fontVersion?:number;notice:(text:string,error?:boolean)=>void;settingsChange:(settings:boolean)=>void}=$props();
+  let {fontSizes={},saveFontSizes=async()=>false,fontsReadOnly=false,active,showing,accountOnly,generation=0,fontVersion=0,notice,settingsChange}: {fontSizes?:Record<string,number>;saveFontSizes?:(value:Record<string,number>)=>Promise<boolean>;fontsReadOnly?:boolean;active:boolean;showing:boolean;accountOnly:boolean;generation?:number;fontVersion?:number;notice:(text:string,error?:boolean)=>void;settingsChange:(settings:boolean)=>void}=$props();
   function savedPlayer(){try{return playerPreferences(JSON.parse(localStorage.getItem('lazybuddy.hongguo.player')??'null'));}catch{return playerPreferences(null);}}
   const saved=savedPlayer();let defaultFavorites=$state(saved.favorites);
   let account=$state<Account>({state:'idle',name:''});let signedOut=false;
@@ -27,12 +29,16 @@
   let source=$state<string>();let lease:number|undefined;let video=$state<HTMLVideoElement>(undefined!);
   let danmakuEnabled=$state(false);let danmakuSession=$state<number>();
   let danmakuSource=$state<Danmaku[]>([]);
+  let danmakuSize=$derived(fontSizes.danmaku??14);
+  let danmakuLine=$derived(Math.ceil(danmakuSize*22/14));
+  let stageHeight=$state(0);
+  let danmakuLanes=$derived(Math.max(1,Math.min(4,Math.floor((stageHeight-52)/danmakuLine))));
   let danmakuItems=$derived.by(()=>{
     fontVersion;
     if(!video||!danmakuSource.length)return [];
     const context=document.createElement('canvas').getContext('2d')!;
-    context.font=`600 14px ${getComputedStyle(video).fontFamily}`;
-    return danmakuTimeline(danmakuSource,text=>context.measureText(text).width);
+    context.font=`600 ${danmakuSize}px ${getComputedStyle(video).fontFamily}`;
+    return danmakuTimeline(danmakuSource,text=>context.measureText(text).width,danmakuLanes);
   });
   let stageWidth=$state(0);
   let playing=$state(false);let position=$state(0);let duration=$state(0);let muted=$state(saved.mute);let volume=$state(saved.volume);let speed=$state(saved.speed);
@@ -448,18 +454,20 @@
   async function changeQuality(value:string){requestedQuality=quality=value;position=video?.currentTime??position;await load(!source||!!video?.error||playing);}
   function ended(){if(!live||!active||playerLoading||!video.ended)return;playing=false;stopFrames();const next=adjacent(episodes,episode,1);if(next!==undefined)void changeEpisode(next);}
 </script>
+<svelte:window onkeydown={volumeKey} onblur={resetBoost}/>
+<div class="feature-typography feature-hongguo" style={featureFontStyle('hongguo',fontSizes)}>
 
 {#snippet tabs()}<div class="tab-bar"><div class="tabs" aria-label="短剧页签"><button class:active={!accountOnly&&tab==='search'} aria-pressed={!accountOnly&&tab==='search'} title="搜索" onclick={()=>chooseTab('search')}>搜索</button><button class:active={!accountOnly&&tab==='favorites'} aria-pressed={!accountOnly&&tab==='favorites'} title="收藏" onclick={()=>chooseTab('favorites')}>收藏</button><button class:active={accountOnly} aria-pressed={accountOnly} title="短剧设置" onclick={()=>settingsChange(true)}>设置</button></div></div>{/snippet}
 
-<svelte:window onkeydown={volumeKey} onblur={resetBoost}/>
+
 
 {#if showing}
   {#if accountOnly}
-    <section class="content-width feature-page feature-settings">{@render tabs()}<div class="settings-content"><h1>红果账号</h1><div class="setting-row"><strong>直连</strong><Switch label="直连" checked={direct} disabled={busy||loginPending(account.state)||account.operation==='pending'} onchange={changeConnection}/></div><div class="setting-row"><strong>默认显示收藏</strong><Switch label="默认显示收藏" checked={defaultFavorites} onchange={value=>defaultFavorites=value}/></div><div class="settings-actions">{#if account.state==='signed_in'}<p>{account.name}</p><button class="subtle-danger" title="退出登录" onclick={logout}>退出登录</button>{:else}<button title="登录" onclick={login} disabled={!active||!live||busy||loginPending(account.state)}>登录</button>{/if}</div></div></section>
+    <section class="content-width feature-page feature-settings">{@render tabs()}<div class="settings-content"><h1>红果账号</h1><FeatureFontSizes feature="hongguo" value={fontSizes} disabled={fontsReadOnly} save={saveFontSizes} {notice}/><div class="setting-row"><strong>直连</strong><Switch label="直连" checked={direct} disabled={busy||loginPending(account.state)||account.operation==='pending'} onchange={changeConnection}/></div><div class="setting-row"><strong>默认显示收藏</strong><Switch label="默认显示收藏" checked={defaultFavorites} onchange={value=>defaultFavorites=value}/></div><div class="settings-actions">{#if account.state==='signed_in'}<p>{account.name}</p><button class="subtle-danger" title="退出登录" onclick={logout}>退出登录</button>{:else}<button title="登录" onclick={login} disabled={!active||!live||busy||loginPending(account.state)}>登录</button>{/if}</div></div></section>
   {:else if account.state!=='signed_in'}
     <section class="content-width feature-page feature-settings">{@render tabs()}<div class="settings-actions"><button onclick={login} disabled={!active||!live||busy||loginPending(account.state)}>登录</button></div></section>
   {:else if mode==='player'}
-    <section class="player-page"><div class="video-stage" class:paused={!playing} bind:clientWidth={stageWidth}>
+    <section class="player-page"><div class="video-stage" class:paused={!playing} bind:clientWidth={stageWidth} bind:clientHeight={stageHeight}>
       {#if resumeUpdate}
         <div class="resume-banner" role="group" aria-label="选择续播断点">
           <p aria-live="polite">手机已看到第 {resumeUpdate.remote.episode} 集 {formatTime(resumeUpdate.remote.time)}，本机停在第 {resumeUpdate.local.episode} 集 {formatTime(resumeUpdate.local.time)}。</p>
@@ -473,10 +481,10 @@
         onwaiting={()=>buffering=true} onplaying={()=>buffering=false}
         onpause={()=>{buffering=false;seeking=null;resetBoost();playing=false;stopFrames();}} onended={ended} onerror={videoError} aria-label="红果短剧视频"><track kind="captions"/></video>
       {#if active&&live&&danmakuEnabled&&danmakuSession!==undefined&&danmakuItems.length}
-        <div class="danmaku-overlay" aria-hidden="true">
+        <div class="danmaku-overlay" style:height={`${danmakuLine*danmakuLanes}px`} style:--danmaku-line={`${danmakuLine}px`} aria-hidden="true">
           {#each danmakuItems.filter(item=>position*1000>=item.offset_ms&&(position-item.offset_ms/1000)*DANMAKU_SPEED<stageWidth+item.width) as item (item)}
             {@const distance=(position-item.offset_ms/1000)*DANMAKU_SPEED}
-            <span style:top={`${item.lane*22}px`} style:left={`${stageWidth-distance}px`}>{item.text}</span>
+            <span style:top={`${item.lane*danmakuLine}px`} style:left={`${stageWidth-distance}px`}>{item.text}</span>
           {/each}
         </div>
       {/if}
@@ -516,11 +524,12 @@
   {#if loginPending(account.state)}<div class="dialog-backdrop"><div class="dialog-surface qr-dialog" role="dialog" aria-modal="true" aria-label="扫码登录" tabindex="-1"><h2>使用红果短剧 App 扫码</h2>{#if account.qr_png}<img src={`data:image/png;base64,${account.qr_png}`} alt="红果登录二维码"/>{/if}<button onclick={cancelLogin}>取消</button></div></div>{/if}
 {/if}
 
+</div>
 <style>
   .resume-banner{position:absolute;z-index:3;inset:56px 0 auto;margin-inline:auto;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;background:var(--surface-base);color:var(--text);border:1px solid var(--line);border-radius:12px}
   .resume-banner p{min-width:0;margin:0}
   .resume-actions{display:flex;flex-wrap:wrap;gap:8px}
   .danmaku-overlay{position:absolute;inset:52px 0 auto;height:88px;overflow:hidden;pointer-events:none}
-  .danmaku-overlay span{position:absolute;white-space:nowrap;color:#fff;font-size:14px;font-weight:600;line-height:22px;text-shadow:0 1px 3px #000,0 0 2px #000}
+  .danmaku-overlay span{position:absolute;white-space:nowrap;color:#fff;font-size:var(--feature-danmaku,14px);font-weight:600;line-height:var(--danmaku-line,22px);text-shadow:0 1px 3px #000,0 0 2px #000}
   .qr-dialog{align-items:center}.qr-dialog img{width:220px;height:220px;object-fit:contain;background:white}.qr-dialog button{align-self:stretch}
 </style>

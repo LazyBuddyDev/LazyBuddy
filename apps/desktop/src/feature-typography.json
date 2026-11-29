@@ -1,0 +1,32 @@
+{
+  "news": [
+    {"id":"source_title","label":"来源标题","default":13,"min":8,"max":36},
+    {"id":"story","label":"新闻标题","default":12,"min":8,"max":36},
+    {"id":"rank","label":"排名","default":9,"min":8,"max":36},
+    {"id":"meta","label":"标签及辅助信息","default":9,"min":8,"max":36},
+    {"id":"actions","label":"内容操作按钮","default":12,"min":8,"max":36}
+  ],
+  "hongguo": [
+    {"id":"title","label":"剧名","default":13,"min":8,"max":36},
+    {"id":"meta","label":"简介及收藏信息","default":11,"min":8,"max":36},
+    {"id":"player_title","label":"播放标题","default":12,"min":8,"max":36},
+    {"id":"player_controls","label":"播放控件","default":10,"min":8,"max":36},
+    {"id":"episodes","label":"选集菜单","default":11,"min":8,"max":36},
+    {"id":"danmaku","label":"弹幕","default":14,"min":8,"max":36}
+  ],
+  "bilibili": [
+    {"id":"title","label":"视频标题","default":13,"min":8,"max":36},
+    {"id":"meta","label":"作者及视频信息","default":11,"min":8,"max":36},
+    {"id":"player_title","label":"播放标题","default":12,"min":8,"max":36},
+    {"id":"player_controls","label":"播放控件","default":10,"min":8,"max":36},
+    {"id":"episodes","label":"选集菜单","default":11,"min":8,"max":36}
+  ],
+  "reader": [
+    {"id":"title","label":"书名","default":13,"min":8,"max":36},
+    {"id":"meta","label":"作者及书籍信息","default":11,"min":8,"max":36},
+    {"id":"toolbar","label":"内容工具栏","default":12,"min":8,"max":36},
+    {"id":"directory","label":"章节目录","default":13,"min":8,"max":36},
+    {"id":"chapter","label":"章节标题","default":23,"min":8,"max":36},
+    {"id":"navigation","label":"阅读导航","default":12,"min":8,"max":36}
+  ]
+}

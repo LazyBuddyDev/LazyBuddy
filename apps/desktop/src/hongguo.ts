@@ -23,8 +23,8 @@ export type Danmaku = {text:string;offset_ms:number};
 export const DANMAKU_SPEED=80;
 const DANMAKU_GAP=16;
 
-export function danmakuTimeline(items:Danmaku[],measure:(text:string)=>number){
-  const freeAt=[0,0,0,0];
+export function danmakuTimeline(items:Danmaku[],measure:(text:string)=>number,lanes=4){
+  const freeAt=Array.from({length:lanes},()=>0);
   return [...items].sort((a,b)=>a.offset_ms-b.offset_ms).flatMap(item=>{
     const lane=freeAt.findIndex(time=>time<=item.offset_ms);
     if(lane===-1)return [];

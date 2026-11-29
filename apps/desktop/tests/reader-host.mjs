@@ -52,9 +52,11 @@ try{
   await until(async()=>{try{return(await fetch(`http://127.0.0.1:${port}/json/version`)).ok;}catch{return false;}},'CDP');
   browser=await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   await until(()=>{page=browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().includes('tauri.localhost'));return !!page;},'WebView');
-  await page.waitForSelector('[data-events-ready=true]');await invoke('window_action',{action:'show'});
+  await page.waitForSelector('[data-events-ready=true]');await invoke('window_action',{action:'show'});await page.getByRole('button',{name:`继续阅读《${imported.title}》`}).waitFor();
   await page.locator('[aria-label=小说页签]').getByRole('button',{name:'设置',exact:true}).click();
-  await page.getByLabel('翻页模式',{exact:true}).selectOption('scroll');
+  await page.waitForFunction(()=>document.querySelector('.reader-page')?.dataset.active==='true');
+  await page.getByLabel('翻页模式',{exact:true}).selectOption('scroll');await page.waitForFunction(()=>!document.querySelector('#reader-page-mode')?.disabled);
+  await until(async()=>(await invoke('reader_call',{method:'preferences.get',args:{},generation:(await invoke('snapshot')).view.generation})).page_mode==='scroll','scroll mode saved');
   await page.getByRole('button',{name:'书架',exact:true}).click();
   await page.getByRole('button',{name:`继续阅读《${imported.title}》`}).click();await page.locator('[data-block="b20"]').waitFor();
   await page.locator('.reader-scroll').evaluate(e=>{e.scrollTop=1800;e.dispatchEvent(new Event('scroll'));});
@@ -73,10 +75,14 @@ try{
   await page.getByRole('button',{name:'返回页面',exact:true}).click();await page.locator('[aria-label=小说页签]').getByRole('button',{name:'设置',exact:true}).click();
   await until(async()=>await page.getByLabel('行距',{exact:true}).inputValue()==='2.1','line height survives settings navigation');
   await invoke('resize',{width:780,height:540});
-  await page.getByLabel('正文字号').selectOption('24');await wait(200);
+  await page.locator('.feature-reader details.font-sizes summary').click();await page.getByLabel('正文字号',{exact:true}).selectOption('24');await wait(200);
   await page.getByRole('button',{name:'书架',exact:true}).click();await page.locator('.reader-scroll').waitFor();
   assert.ok(await page.locator('.reader-scroll').evaluate(e=>e.scrollTop>1000),'settings must restore the text anchor');
   assert.equal(await page.getByRole('textbox',{name:'查找本章内容'}).count(),0);
+  if(process.argv.includes('--typography-only')){
+    const report={passed:true,real_packaged_service:true,scroll_checkpoint:true,font_change_restores_anchor:true,collapsed_body_size:true};
+    await writeFile(path.join(evidence,'typography-report.json'),JSON.stringify(report,null,2));console.log(report);
+  }else{
   await page.getByRole('button',{name:'章内查找',exact:true}).click();
   await page.getByRole('textbox',{name:'查找本章内容'}).fill('第150段');await page.getByRole('button',{name:'下一处',exact:true}).click();await page.locator('[data-block="b150"] mark').waitFor();
   await page.getByRole('textbox',{name:'查找本章内容'}).fill('春日');await page.getByRole('button',{name:'下一处',exact:true}).click();
@@ -141,6 +147,7 @@ with zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED) as z:
   assert.deepEqual(JSON.parse(await readFile(indexPath,'utf8')).entries.find(e=>e.id===local.id).position,position);
   const report={passed:true,real_packaged_service:true,bat_installs_new_module:true,source_file_independent:true,scroll_checkpoint:true,font_change_restores_anchor:true,chapter_search:true,search_toggle_count_bidirectional_wrap:true,current_match_style:true,left_directory_hover_scrollbar:true,chapter_navigation:true,root_switch_silent:true,rapid_root_switch:true,tall_settings_top_aligned:true,line_height_selection_round_trip:true,stale_generation_rejected:true,unselected_file_rejected:true,hidden_silent:true,reload_restores_progress:true,remove:true,epub_rich_text_and_image:true,save_failure_blocks_exit_and_retries:true,visuals:['light.png','dark-narrow.png'],native_file_dialog_cli_verified:true};
   await writeFile(path.join(evidence,'report.json'),JSON.stringify(report,null,2));console.log(report);
+  }
 }catch(error){
   if(page){console.error({notice:await page.locator('.notice').textContent().catch(()=>null)});await page.screenshot({path:path.join(evidence,'failure.png')}).catch(()=>{});}
   throw error;

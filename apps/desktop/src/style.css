@@ -1149,6 +1149,40 @@ dialog.dialog-surface::backdrop{background:#0005}
 
 .video-top .video-title { flex: 1; min-width: 0; }
 
+/* Feature variables inherit through the layout-neutral wrapper, never replace host tokens. */
+.feature-typography { display:contents; }
+.feature-typography .item-title { font-size:var(--feature-title,13px); line-height:max(20px,1.5em); }
+.feature-typography .item-description { font-size:var(--feature-meta,11px); line-height:max(16px,1.4em); }
+.feature-hongguo .favorite-tile strong { font-size:var(--feature-title,12px); }
+.feature-hongguo .favorite-tile .cover-open > span { font-size:var(--feature-meta,10px); }
+.feature-news .source-heading h2 { font-size:var(--feature-source_title,13px); }
+.feature-news .source-heading h2 .source-subtitle { font-size:calc(var(--feature-meta,9px)*13/9); }
+.feature-news .rank { font-size:var(--feature-rank,9px); width: max(14px,1.6em); }
+.feature-news li .story-title { font-size:var(--feature-story,12px); line-height:1.5; }
+.feature-news .source-card li { height:auto; min-height:max(26px,calc(var(--feature-story,12px)*1.5)); }
+.feature-news .story-badge { font-size:calc(var(--feature-meta,9px)*10/9); line-height:1.5; }
+.feature-news .card-foot, .feature-news .news-date { font-size:var(--feature-meta,9px); }
+.feature-news .collection-toolbar button { font-size:var(--feature-actions,12px); --button-icon-unit:calc(var(--feature-actions,12px)/12); }
+.feature-news .source-actions button { font-size:calc(var(--feature-actions,12px)*10/12); --button-icon-unit:calc(var(--feature-actions,12px)/12); }
+.feature-typography .video-title { font-size:var(--feature-player_title,12px); }
+.feature-typography .video-top { --button-icon-unit:calc(var(--feature-player_title,12px)/12); }
+.feature-typography .center-play { --button-icon-unit:calc(var(--feature-player_controls,10px)/10); width:calc(var(--feature-player_controls,10px)*5.8); height:calc(var(--feature-player_controls,10px)*5.8); }
+.feature-typography .video-controls { flex-wrap:wrap; font-size:var(--feature-player_controls,10px); --button-icon-unit:calc(var(--feature-player_controls,10px)/10); }
+.feature-typography .video-controls .time { font-size:var(--feature-player_controls,10px); }
+.feature-typography .video-controls select { font-size:var(--feature-episodes,11px); max-width:max(85px,6em); }
+.feature-typography .video-controls [role="switch"] { font-size:var(--feature-player_controls,10px); }
+.feature-reader .collection-toolbar { --button-icon-unit:calc(var(--feature-toolbar,12px)/12); }
+.feature-reader .collection-toolbar :is(input,button,select) { font-size:var(--feature-toolbar,12px); }
+.feature-reader .reader-title { font-size:calc(var(--feature-toolbar,12px)*13/12); }
+.feature-reader .collection-toolbar :is(.search-box,button,select) { height:auto; min-height:max(33px,calc(var(--feature-toolbar,12px)*1.5 + 12px)); }
+.feature-reader .collection-toolbar { flex-wrap:wrap; }
+.feature-reader .reader-directory button, .feature-reader .reader-chapter-row .item-title { font-size:var(--feature-directory,13px); }
+.feature-reader .reader-body h2 { font-size:var(--feature-chapter,1.15em); }
+.feature-reader .reader-heading { font-size:calc(var(--feature-chapter,1.15em)*22/23); }
+.feature-reader .reader-navigation { font-size:var(--feature-navigation,12px); }
+.feature-reader .reader-navigation button { font-size:calc(var(--feature-navigation,12px)*11/12); }
+@media(max-width:520px){ .feature-reader .reader-navigation, .feature-reader .reader-navigation button { font-size:calc(var(--feature-navigation,12px)*11/12); } }
+
 /* Keep each icon's default proportions while sharing its region's font scale. */
 .app-shell { --button-icon-unit:calc(var(--font-interface,13px)/13); }
 button:has(> .app-icon) { min-width:calc(24*var(--button-icon-unit,1px)); min-height:calc(24*var(--button-icon-unit,1px)); }

@@ -1,9 +1,11 @@
 <script lang="ts">
+  import FeatureFontSizes from "./FeatureFontSizes.svelte";
+  import {featureFontStyle} from "./feature-typography";
   import {invoke} from '@tauri-apps/api/core';
   import {tick,untrack,onDestroy} from 'svelte';
   import Icon from './Icon.svelte';
   import {readerSourceName,onlineSources,hasChapterTitle,pageSize,pageStart,progressLabel,readerError,matchOffsets,wrapMatch,markedRuns,visibleAnchor,restoreAnchor,viewportStep,pageOffset,type Position,type Entry,type Book,type Block,type ReadingPreferences,type OnlinePage,type OnlineEntry,type OnlineBook} from './reader';
-  let {active,showing,settings,generation,notice,settingsChange}:{active:boolean;showing:boolean;settings:boolean;generation:number;notice:(text:string,error?:boolean)=>void;settingsChange:(settings:boolean)=>void}=$props();
+  let {fontSizes={},saveFontSizes=async()=>false,fontsReadOnly=false,active,showing,settings,generation,notice,settingsChange}:{fontSizes?:Record<string,number>;saveFontSizes?:(value:Record<string,number>)=>Promise<boolean>;fontsReadOnly?:boolean;active:boolean;showing:boolean;settings:boolean;generation:number;notice:(text:string,error?:boolean)=>void;settingsChange:(settings:boolean)=>void}=$props();
   const collectionLimit=40;
   type CollectionPage={entries:Entry[];total:number;last_book?:string|null};
   type Collection={page:CollectionPage;start:number;query:string;revision:number};
@@ -484,13 +486,15 @@
 
 </script>
 <svelte:window onkeydown={readingKey}/>
+<div class="feature-typography feature-reader" style={featureFontStyle('reader',fontSizes)}>
+
 
 <section hidden={!showing} class="reader-page feature-page" class:reader-content={!settings} data-testid="reader" data-active={active}>
 <div class="tab-bar"><div class="tabs" aria-label="小说页签"><button class:active={!settings&&online&&!detailFromShelf} aria-pressed={!settings&&online&&!detailFromShelf} title={onlineAvailable?'搜索小说':'更新小说功能后可使用在线搜书'} disabled={!onlineAvailable||changingView} onclick={()=>selectTab(true)}>在线搜书</button><button class:active={!settings&&(!online||detailFromShelf)&&!history} aria-pressed={!settings&&(!online||detailFromShelf)&&!history} title="书架" disabled={changingView} onclick={()=>selectTab(false)}>书架</button><button class:active={!settings&&!online&&history} aria-pressed={!settings&&!online&&history} title={historyAvailable?'浏览记录':'更新小说功能后可使用浏览记录'} disabled={!historyAvailable||changingView} onclick={()=>selectTab(false,true)}>浏览记录</button><button class:active={settings} aria-pressed={settings} title="阅读设置" onclick={()=>settingsChange(true)}>设置</button></div></div>
 {#if settings}
-  <section><div class="settings-content"><h1>阅读设置</h1>
+  <section><div class="settings-content"><h1>阅读设置</h1><FeatureFontSizes feature="reader" value={fontSizes} disabled={fontsReadOnly} save={saveFontSizes} {notice}>    <div class="setting-row"><label for="reader-font">正文字号</label><select id="reader-font" disabled={saving} value={preferences.font_size} onchange={e=>setPreference('font_size',Number(e.currentTarget.value))}>{#each [14,16,18,20,22,24,28,32,36] as size}<option value={size}>{size}</option>{/each}</select><button aria-label="恢复正文字号默认值" title="恢复默认20px" disabled={saving||preferences.font_size===20} onclick={()=>setPreference('font_size',20)}><Icon name="refresh" size={16}/></button></div></FeatureFontSizes>
     <div class="setting-row"><label for="reader-page-mode">翻页模式</label><select id="reader-page-mode" disabled={saving} value={preferences.page_mode} onchange={e=>setPreference('page_mode',e.currentTarget.value as ReadingPreferences['page_mode'])}><option value="horizontal">左右翻页</option><option value="vertical">上下翻页</option><option value="scroll">连续滚动</option></select></div>
-    <div class="setting-row"><label for="reader-font">正文字号</label><select id="reader-font" disabled={saving} value={preferences.font_size} onchange={e=>setPreference('font_size',Number(e.currentTarget.value))}>{#each [14,16,18,20,22,24,28,32,36] as size}<option value={size}>{size}</option>{/each}</select></div>
+
     <div class="setting-row"><label for="reader-height">行距</label><select id="reader-height" disabled={saving} value={Math.round(preferences.line_height*10)/10} onchange={e=>setPreference('line_height',Number(e.currentTarget.value))}>{#each [1.3,1.5,1.7,1.9,2.1,2.3,2.5] as height}<option value={height}>{height}</option>{/each}</select></div>
     {#if historyAvailable}<div class="setting-row"><label for="reader-history-limit">最大保留记录数</label><select id="reader-history-limit" disabled={saving} value={preferences.history_limit??100} onchange={e=>setPreference('history_limit',Number(e.currentTarget.value))}>{#each [10,20,50,100,200,500] as count}<option value={count}>{count} 条</option>{/each}</select></div>{/if}
     <div class="setting-row"><label for="reader-width">正文宽度</label><select id="reader-width" disabled={saving} value={preferences.width} onchange={e=>setPreference('width',Number(e.currentTarget.value))}>{#each [320,440,560,680,800,1000] as width}<option value={width}>{width}</option>{/each}</select></div>
@@ -503,7 +507,7 @@
       <p class="item-description">{onlineDetail?.description??onlineSelection.description}</p>
       {#if onlineError}<p role="alert" class="reader-online-error">{onlineError}</p>{/if}
       {#if onlineDetail}<p class="item-description">目录 · 共 {onlineDetail.chapters.length} 章{bodyAvailable?'':' · 暂不能读取正文'}</p>
-        {#each onlineDetail.chapters.slice(directoryPage*100,(directoryPage+1)*100) as item (item.id)}<div class="collection-row"><span class="item-title" title={item.title}>{item.title}</span>{#if bodyAvailable}<button aria-label={`阅读《${item.title}》`} title={`阅读《${item.title}》`} disabled={loading||adding||shelfAvailable&&selectedMembership===undefined||!membershipAvailable&&!shelved} onclick={()=>readOnline(item.id)}>阅读</button>{/if}</div>{/each}
+        {#each onlineDetail.chapters.slice(directoryPage*100,(directoryPage+1)*100) as item (item.id)}<div class="collection-row reader-chapter-row"><span class="item-title" title={item.title}>{item.title}</span>{#if bodyAvailable}<button aria-label={`阅读《${item.title}》`} title={`阅读《${item.title}》`} disabled={loading||adding||shelfAvailable&&selectedMembership===undefined||!membershipAvailable&&!shelved} onclick={()=>readOnline(item.id)}>阅读</button>{/if}</div>{/each}
         {#if !onlineDetail.chapters.length}<div class="list-empty">暂无章节</div>{/if}
       {:else if onlineOpening}<div class="list-empty" role="status">正在载入目录…</div>
       {:else}<button title="重新载入书籍详情与目录" onclick={()=>openOnline(onlineSelection!)}>载入目录</button>{/if}
@@ -562,6 +566,7 @@
 </dialog>
 </section>
 
+</div>
 <style>
   .reader-search-heading{display:flex;align-items:baseline;gap:4px;min-width:0}.reader-search-heading .item-description{flex-shrink:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .import-dialog{width:min(440px,calc(100vw - 32px));max-height:calc(100vh - 116px);color:var(--text)}

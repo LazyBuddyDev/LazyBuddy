@@ -4,6 +4,8 @@ use std::{fs, io, path::Path};
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Preferences {
+    pub feature_font_sizes:
+        std::collections::BTreeMap<String, std::collections::BTreeMap<String, u16>>,
     pub font_sizes: std::collections::BTreeMap<String, u16>,
     pub font: Option<String>,
     pub attention_receipts: std::collections::BTreeMap<String, String>,
@@ -28,6 +30,7 @@ fn default_opacity() -> f32 {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            feature_font_sizes: Default::default(),
             font_sizes: Default::default(),
             font: None,
             attention_receipts: Default::default(),
@@ -96,10 +99,27 @@ impl Drop for Writer {
 
 impl Preferences {
     pub fn valid_typography(&self) -> bool {
+        let features: serde_json::Value =
+            serde_json::from_str(include_str!("../../src/feature-typography.json"))
+                .expect("valid feature typography registry");
         let specs: Vec<serde_json::Value> =
             serde_json::from_str(include_str!("../../src/typography.json"))
                 .expect("valid typography registry");
         self.font.as_deref().is_none_or(crate::fonts::valid_id)
+            && self.feature_font_sizes.iter().all(|(feature, sizes)| {
+                features
+                    .get(feature)
+                    .and_then(serde_json::Value::as_array)
+                    .is_some_and(|specs| {
+                        sizes.iter().all(|(key, value)| {
+                            specs.iter().any(|spec| {
+                                spec["id"] == *key
+                                    && spec["min"].as_u64().unwrap() <= u64::from(*value)
+                                    && u64::from(*value) <= spec["max"].as_u64().unwrap()
+                            })
+                        })
+                    })
+            })
             && self.font_sizes.iter().all(|(key, value)| {
                 specs.iter().any(|spec| {
                     spec["id"] == *key
@@ -167,6 +187,7 @@ mod tests {
         let old: Preferences = serde_json::from_str(r#"{"dark":true}"#).unwrap();
         assert!(old.font_sizes.is_empty() && old.font.is_none() && old.valid_typography());
         for text in [
+            r#"{"feature_font_sizes":{"news":{"story":24},"hongguo":{"danmaku":36},"reader":{"chapter":28}}}"#,
             r#"{"font_sizes":{"footer":16}}"#,
             r#"{"font_sizes":{"settings_title":28}}"#,
             r#"{"font_sizes":{"tabs":16,"tab_count":14}}"#,
@@ -175,6 +196,10 @@ mod tests {
             assert!(p.valid_typography());
         }
         for text in [
+            r#"{"feature_font_sizes":{"unknown":{"title":12}}}"#,
+            r#"{"feature_font_sizes":{"news":{"unknown":12}}}"#,
+            r#"{"feature_font_sizes":{"news":{"story":37}}}"#,
+            r#"{"feature_font_sizes":{"reader":{"body":20}}}"#,
             r#"{"font_sizes":{"unknown":12}}"#,
             r#"{"font_sizes":{"footer":80}}"#,
             r#"{"font":"../outside"}"#,
