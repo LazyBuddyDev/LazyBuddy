@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import {sizes} from './typography';
-  let {value={},disabled=false,section='display',save,notice}:{value?:Record<string,number>;disabled?:boolean;section?:'display'|'system';save:(patch:Record<string,unknown>)=>Promise<boolean>;notice:(text:string,error?:boolean)=>void}=$props();
+  let {value={},disabled=false,save,notice}:{value?:Record<string,number>;disabled?:boolean;save:(patch:Record<string,unknown>)=>Promise<boolean>;notice:(text:string,error?:boolean)=>void}=$props();
   let busy=$state(false);
   async function change(spec:typeof sizes[number],input:HTMLInputElement){
     if(!input.checkValidity()||!input.value){input.value=String(value[spec.id]??spec.default);notice(`字号需为${spec.min}至${spec.max}之间的整数`,true);return;}
@@ -11,8 +11,8 @@
   }
   async function reset(id:string){const next={...value};delete next[id];busy=true;try{await save({font_sizes:next});}finally{busy=false;}}
 </script>
-<details class="font-sizes"><summary>{section==='system'?'页签字体大小':'字体大小'} <span>px</span></summary>
-  {#each sizes.filter(spec=>('section' in spec?spec.section:'display')===section) as spec}
+<details class="font-sizes"><summary>字体大小 <span>px</span></summary>
+  {#each sizes as spec}
     <div class="setting-row"><label for={`font-size-${spec.id}`}>{spec.label}</label><div class="font-size-actions"><input id={`font-size-${spec.id}`} aria-label={`${spec.label}字号`} type="number" min={spec.min} max={spec.max} step="1" value={value[spec.id]??spec.default} disabled={disabled||busy} onchange={event=>void change(spec,event.currentTarget)}/><button aria-label={`恢复${spec.label}默认字号`} title={`恢复默认 ${spec.default}px`} disabled={disabled||busy||value[spec.id]===undefined} onclick={()=>void reset(spec.id)}><Icon name="refresh" size={16}/></button></div></div>
   {/each}
 </details>

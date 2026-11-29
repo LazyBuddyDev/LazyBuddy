@@ -12,6 +12,6 @@
   {"id":"module_meta","label":"模块版本与进度","default":11,"min":8,"max":24},
   {"id":"module_action","label":"模块操作按钮","default":11,"min":8,"max":24},
   {"id":"footer","label":"底部信息栏","default":10,"min":8,"max":20},
-  {"id":"tabs","label":"页签文字","default":11,"min":8,"max":24,"section":"system"},
-  {"id":"tab_count","label":"页签计数","default":10,"min":8,"max":20,"section":"system"}
+  {"id":"tabs","label":"页签文字","default":11,"min":8,"max":24},
+  {"id":"tab_count","label":"页签计数","default":10,"min":8,"max":20}
 ]

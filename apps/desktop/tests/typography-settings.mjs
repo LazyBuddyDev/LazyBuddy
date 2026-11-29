@@ -11,7 +11,7 @@ try{
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/notice-fixture.html`);await page.waitForSelector('[data-events-ready=true]');
  async function settings(){await page.locator('.toolbar').getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('button',{name:'显示设置',exact:true}).click();}
  await settings();const list=page.locator('details.font-sizes');assert.equal(await list.getAttribute('open'),null);await list.locator('summary').click();
- assert.equal(await list.locator('input[type=number]').count(),13);assert.equal(await list.getByText(/弹幕|阅读正文|新闻正文/).count(),0);
+ assert.equal(await list.locator('input[type=number]').count(),15);assert.equal(await list.getByText(/弹幕|阅读正文|新闻正文/).count(),0);
  async function size(label,value){const input=page.getByRole('spinbutton',{name:label+'字号',exact:true});await input.fill(String(value));await input.press('Tab');await page.waitForFunction(()=>!document.querySelector('.font-sizes input')?.disabled);}
  await size('底部信息栏',16);await page.waitForFunction(()=>getComputedStyle(document.querySelector('.info-bar')).fontSize==='16px');
  await size('全局设置标题',28);assert.equal(await page.getByRole('heading',{name:'显示设置',exact:true}).evaluate(el=>getComputedStyle(el).fontSize),'28px');
@@ -24,7 +24,8 @@ try{
   assert.equal(await page.locator('.settings-layout').evaluate(el=>el.scrollWidth>el.clientWidth),false);await page.locator('.settings-layout').screenshot({path:output+`sizes-${width}-${dark?'dark':'light'}.png`});
  }
  await page.getByRole('button',{name:'系统设置',exact:true}).click();
- await page.getByText('页签字体大小',{exact:false}).click();assert.equal(await page.locator('details.font-sizes input').count(),2);
+ assert.equal(await page.locator('details.font-sizes').count(),0,'system settings has no separate size list');
+ await page.getByRole('button',{name:'显示设置',exact:true}).click();await page.locator('details.font-sizes summary').click();
  await size('页签文字',24);await size('页签计数',20);
  await page.locator('.toolbar').getByRole('button',{name:'设置',exact:true}).click();
  assert.equal(await page.locator('.tabs[aria-label="短剧页签"] button').first().evaluate(el=>getComputedStyle(el).fontSize),'24px');
@@ -35,13 +36,13 @@ try{
  await page.setViewportSize({width:440,height:720});assert.equal(await readerTabs.evaluate(el=>el.scrollWidth>el.clientWidth),false,'large tabs and counters wrap without horizontal clipping');
  assert.ok((await readerTabs.locator('button').first().boundingBox()).height>=48,'tab height grows with the font');
  await page.screenshot({path:output+'tabs-440-large.png'});
- await page.reload();await page.waitForSelector('[data-events-ready=true]');await settings();await page.getByRole('button',{name:'系统设置',exact:true}).click();await page.locator('details.font-sizes summary').click();
+ await page.reload();await page.waitForSelector('[data-events-ready=true]');await settings();await page.locator('details.font-sizes summary').click();
  assert.equal(await page.getByRole('spinbutton',{name:'页签文字字号',exact:true}).inputValue(),'24');
  assert.equal(await page.getByRole('spinbutton',{name:'页签计数字号',exact:true}).inputValue(),'20');
  await page.getByRole('button',{name:'恢复页签文字默认字号',exact:true}).click();await page.getByRole('button',{name:'恢复页签计数默认字号',exact:true}).click();
  assert.equal(await page.getByRole('spinbutton',{name:'页签文字字号',exact:true}).inputValue(),'11');
  assert.equal(await page.getByRole('spinbutton',{name:'页签计数字号',exact:true}).inputValue(),'10');
- await page.getByRole('button',{name:'导入TTF字体',exact:true}).click();
+ await page.getByRole('button',{name:'系统设置',exact:true}).click();await page.getByRole('button',{name:'导入TTF字体',exact:true}).click();
  await page.waitForFunction(()=>document.documentElement.style.fontFamily.includes('LazyBuddy_'));assert.equal(await page.getByRole('combobox',{name:'全局字体',exact:true}).inputValue(),'a'.repeat(64));
  assert.equal(await page.evaluate(()=>document.fonts.check(`16px "LazyBuddy_${'a'.repeat(64)}"`)),true);
  assert.ok((await page.locator('.info-bar').evaluate(el=>getComputedStyle(el).fontFamily)).includes('LazyBuddy_'));
