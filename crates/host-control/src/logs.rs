@@ -273,6 +273,10 @@ fn diagnostic(value: &Value) -> Value {
         "mode",
         "quality",
         "exception_type",
+        "cause_type",
+        "network_kind",
+        "upstream_code",
+        "upstream_stage",
         "stack_origin",
         "kind",
         "phase",
@@ -305,6 +309,10 @@ fn diagnostic(value: &Value) -> Value {
         ("body_bytes", 8 * 1024 * 1024 + 1),
         ("browser_code", 4),
         ("hop", 6),
+        ("occurred_at_ms", 253402300799999),
+        ("pid", u32::MAX as u64),
+        ("range_start", 128 * 1024 * 1024),
+        ("range_end", 128 * 1024 * 1024),
     ] {
         if let Some(n) = value[key].as_u64().filter(|n| *n <= max) {
             result.insert(key.into(), Value::from(n));
@@ -312,6 +320,19 @@ fn diagnostic(value: &Value) -> Value {
     }
     if let Some(b) = value["body_read_ok"].as_bool() {
         result.insert("body_read_ok".into(), Value::from(b));
+    }
+    for key in [
+        "os_errno",
+        "winerror",
+        "tls_verify_code",
+        "helper_exit_code",
+    ] {
+        if let Some(n) = value[key]
+            .as_i64()
+            .filter(|n| (-2147483648..=4294967295).contains(n))
+        {
+            result.insert(key.into(), Value::from(n));
+        }
     }
     let mut headers = serde_json::Map::new();
     for (key, allowed) in [
@@ -824,6 +845,19 @@ mod tests {
             fs::remove_file(entry.unwrap().path()).unwrap();
         }
         fs::remove_dir(directory).unwrap();
+    }
+    #[test]
+    fn network_diagnostics_preserve_safe_evidence_and_drop_unbounded_values() {
+        let value = diagnostic(
+            &json!({"network_kind":"dns","cause_type":"gaierror","os_errno":11001,"occurred_at_ms":1795939252401_u64,"pid":1234,"range_start":256,"range_end":511,"helper_exit_code":1,"upstream_code":"app_source_network_error","message":"SECRET","winerror":-99999999999_i64}),
+        );
+        assert_eq!(value["network_kind"], "dns");
+        assert_eq!(value["os_errno"], 11001);
+        assert_eq!(value["occurred_at_ms"], 1795939252401_u64);
+        assert_eq!(value["range_start"], 256);
+        assert_eq!(value["helper_exit_code"], 1);
+        assert!(value.get("winerror").is_none());
+        assert!(!value.to_string().contains("SECRET"));
     }
     #[test]
     fn api_fields_drop_unknown_secrets_and_preserve_source_location() {
