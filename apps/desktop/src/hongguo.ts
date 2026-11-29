@@ -4,7 +4,19 @@ export function playerPreferences(value:unknown){
   const number=(value:unknown,min:number,max:number,fallback:number)=>typeof value==='number'&&Number.isFinite(value)&&value>=min&&value<=max?value:fallback;
   return {volume:number(p.volume,0,1,.5),speed:number(p.speed,.25,4,1),mute:p.muteChosen===true&&p.mute===true,muteChosen:p.muteChosen===true,quality:typeof p.quality==='string'&&['360p','480p','720p','1080p'].includes(p.quality)?p.quality:'720p',favorites:p.favorites===true};
 }
-export type Account = {state:string;name:string;qr_png?:string;error?:string|null;favorites_error?:string|null;favorites?:Item[];operation?:string|null;history?:Record<string,{episode:number;time:number}>;sync_error?:string|null};
+export type WatchProgress = {episode:number;time:number;updated:number};
+export type ProgressRefresh = 'initial'|'handoff';
+export type Account = {state:string;name:string;qr_png?:string;error?:string|null;favorites_error?:string|null;favorites?:Item[];operation?:string|null;operation_method?:string|null;history?:Record<string,WatchProgress>;sync_error?:string|null;progress_handoff?:boolean};
+
+export function progressRefresh(now:number,awaySince:number|undefined,started:boolean,failedAt:number|undefined):ProgressRefresh|undefined {
+  if(failedAt!==undefined&&now-failedAt<300_000)return;
+  if(!started)return 'initial';
+  if(awaySince!==undefined&&now-awaySince>=30_000)return 'handoff';
+}
+
+export function newerProgress(value:WatchProgress|undefined,previous:WatchProgress|undefined):value is WatchProgress {
+  return !!value&&(!previous||value.updated>previous.updated);
+}
 export type Playback = {session:number;loading:boolean;prepared:boolean;suspended:boolean;resource:{url:string;mime:string}|null;episodes?:number[];available_qualities?:number[];error?:string|null;progress_error?:string|null;danmaku?:boolean};
 export type Danmaku = {text:string;offset_ms:number};
 export const DANMAKU_SPEED=80;

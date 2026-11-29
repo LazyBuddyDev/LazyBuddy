@@ -3,8 +3,9 @@
   import {invoke} from '@tauri-apps/api/core';
   import Icon from './Icon.svelte';import Cover from './Cover.svelte';
   import Switch from './Switch.svelte';import MediaControls from './MediaControls.svelte';
+  import {formatTime} from './lifecycle';
   import {danmakuTimeline,DANMAKU_SPEED,type Danmaku} from './hongguo';
-  import {coverPixels,watchedLabel,filterFavorites,loginPending,adjacent,message,qualityLabels,favoriteValue,playbackDetails,playerPreferences,type CoverData,type Account,type Item,type Playback} from './hongguo';
+  import {coverPixels,watchedLabel,filterFavorites,loginPending,adjacent,message,qualityLabels,favoriteValue,playbackDetails,playerPreferences,progressRefresh,newerProgress,type CoverData,type Account,type Item,type Playback,type ProgressRefresh,type WatchProgress} from './hongguo';
   let {active,showing,accountOnly,generation=0,fontVersion=0,notice,settingsChange}: {active:boolean;showing:boolean;accountOnly:boolean;generation?:number;fontVersion?:number;notice:(text:string,error?:boolean)=>void;settingsChange:(settings:boolean)=>void}=$props();
   function savedPlayer(){try{return playerPreferences(JSON.parse(localStorage.getItem('lazybuddy.hongguo.player')??'null'));}catch{return playerPreferences(null);}}
   const saved=savedPlayer();let defaultFavorites=$state(saved.favorites);
@@ -41,7 +42,10 @@
   const playerTitle=$derived(`${selected?.title??''} 第${episode}集`);
   const showLoader=$derived(active&&live&&!accountOnly&&mode==='player'&&!playbackError&&(playerLoading||(playing&&buffering)));
   export function loadingNotice(){return showLoader?`${playerTitle} 加载中…`:undefined;}
-  let cancelMetadata:(()=>void)|undefined;let history=$state<Record<string,{episode:number;time:number}>>({});
+  let cancelMetadata:(()=>void)|undefined;let history=$state<Record<string,WatchProgress>>({});
+  let awaySince:number|undefined;let contentLive=false;let syncStarted=false;let syncFailedAt:number|undefined;
+  let handoffTarget:{series:string;session:number|undefined;previous:WatchProgress|undefined}|undefined;
+  let resumeUpdate:WatchProgress|undefined;let lastLocalCheckpoint:{series:string;episode:number;time:number}|undefined;
   let opening:Promise<Playback>|undefined;
   let prefetchedLease:number|undefined;
   function prefetchNext(){
@@ -61,7 +65,7 @@
     return data;
   }
   let favoritesReady=$state(false);let favoritesPending=$state(false);
-  let syncAfterFavorites=false;
+  let syncAfterFavorites:ProgressRefresh|undefined;
   let favoriteChange=$state<{id:string;value:boolean}|null>(null);
   function isFavorite(id:string|undefined){return favoriteValue(favorites,favoriteChange,id);}
   let requestedQuality=$state(saved.quality);
@@ -123,13 +127,18 @@
   }
   async function checkpoint(final:boolean){
     if(lease===undefined||!duration||watched<=0)return;
-    if(selected)history={...history,[selected.id]:{episode,time:watched}};
+    if(selected&&(episode!==lastLocalCheckpoint?.episode||selected.id!==lastLocalCheckpoint.series||Math.abs(watched-lastLocalCheckpoint.time)>=.001)){
+      lastLocalCheckpoint={series:selected.id,episode,time:watched};
+      history={...history,[selected.id]:{episode,time:watched,updated:Date.now()/1000}};
+    }
     const data=await raw<Playback>('playback.checkpoint',{session:lease,position:watched,duration,final});
-    if(data.progress_error)notice(message(data.progress_error),true);
+    if(data.progress_error==='progress_sync_failed'){if(syncFailedAt===undefined)reportSyncFailure();}
+    else if(data.progress_error)notice(message(data.progress_error),true);
   }
   function detach(){danmakuSession=undefined;seeking=null;resetBoost();cancelMetadata?.();stopFrames();frameTarget=null;playing=false;buffering=false;if(video){video.pause();video.removeAttribute('src');video.load();}source=undefined;}
   export async function suspend(retain=false){
-    syncAfterFavorites=false;
+    syncAfterFavorites=undefined;clearResumeUpdate();
+    if(contentLive){contentLive=false;awaySince=performance.now();}
     const wasLive=live;resetBoost();live=false;epoch++;playRequest++;clearTimeout(timer);timer=undefined;
     if(favoritesPending){favoritesReady=false;favoritesPending=false;favoriteChange=null;}
     if(video&&video.readyState>0)position=video.currentTime;
@@ -159,28 +168,52 @@
   }
   async function activate(){
     live=true;const ticket=++epoch;
+    const refresh=accountOnly?undefined:progressRefresh(performance.now(),awaySince,syncStarted,syncFailedAt);
+    if(!accountOnly){contentLive=true;awaySince=undefined;}
     if(signedOut&&account.state==='idle'){notice('红果账号未登录');return;}
     busy=true;
     try{
       if(mode==='player'&&lease!==undefined&&!accountOnly){
         playerLoading=true;playbackError=false;
-        try{await attach(await raw<Playback>('playback.resume',{session:lease}),ticket);}
+        try{
+          const session=lease;
+          if(refresh==='handoff'&&account.progress_handoff&&selected){
+            handoffTarget={session,series:selected.id,previous:history[selected.id]};
+            await syncProgress(refresh,session);
+          }
+          if(valid(ticket)){
+            await attach(await raw<Playback>('playback.resume',{session}),ticket);
+            if(valid(ticket)&&account.operation==='pending')poll(ticket);
+          }
+        }
         finally{if(valid(ticket)&&mode==='player')playerLoading=false;}
         return;
       }
       lease=undefined;
       const data=await raw<Account>('account.restore');if(!valid(ticket))return;
       signedOut=data.state==='idle'&&!data.error;account=data;
-      if(data.state!=='signed_in'){favorites=[];favoritesReady=false;coverCache.clear();coverEpoch++;}
-      if(data.state==='signed_in')await signedIn(ticket);else if(data.error)notice(message(data.error),true);else notice('红果账号未登录');
+      if(data.state!=='signed_in'){resetProgressRefresh();favorites=[];favoritesReady=false;coverCache.clear();coverEpoch++;}
+      if(data.state==='signed_in')await signedIn(ticket,refresh);else if(data.error)notice(message(data.error),true);else notice('红果账号未登录');
     }catch(error){if(valid(ticket)){lease=undefined;if(mode==='player')playbackError=true;warn(error);}}finally{if(valid(ticket))busy=false;}
   }
   $effect(()=>{const enabled=active;const retain=showing&&!accountOnly;untrack(()=>{if(enabled){void activate();}else{void suspend(retain);}});});
   onDestroy(()=>{void suspend(false);});
   function acceptAccount(data:Account){
     account={...account,...data};
-    if(data.history)history=data.history;
-    if(data.sync_error)notice('观看记录同步失败，已保留本地记录',true);
+    if(data.operation_method==='progress.sync'&&data.operation!=='pending'){
+      if(data.history){
+        const target=handoffTarget;handoffTarget=undefined;
+        const value=target&&data.history[target.series];
+        if(target&&target.session===lease&&target.series===selected?.id&&!playing&&seeking===null
+          &&newerProgress(value,target.previous)&&(value.episode!==episode||Math.abs(value.time-watched)>=.001)){
+          resumeUpdate=value;
+          notice(`继续播放将从第${value.episode}集 ${formatTime(value.time)} 开始`);
+        }
+        history={...history,...Object.fromEntries(Object.entries(data.history).filter(([id,value])=>newerProgress(value,history[id])))};
+      }
+      if(data.sync_error)reportSyncFailure();
+      else syncFailedAt=undefined;
+    }
     if(data.favorites_error)notice(message(data.favorites_error),true);
     if(favoritesPending&&data.operation!=='pending'){
       if(!data.favorites_error&&data.favorites){favorites=data.favorites;favoritesReady=true;favoritesRevision++;}
@@ -188,17 +221,34 @@
       favoriteChange=null;
     }
   }
-  async function signedIn(ticket:number){
+  function clearResumeUpdate(){handoffTarget=undefined;resumeUpdate=undefined;}
+  function resetProgressRefresh(){syncStarted=false;syncFailedAt=undefined;clearResumeUpdate();lastLocalCheckpoint=undefined;}
+  function reportSyncFailure(){
+    if(syncFailedAt===undefined||performance.now()-syncFailedAt>=300_000){
+      syncFailedAt=performance.now();notice('观看记录同步失败，已保留本地记录',true);
+    }
+  }
+  async function signedIn(ticket:number,refresh?:ProgressRefresh){
     notice(`已登录 ${account.name}`);
     if(accountOnly)return;
+    if(refresh==='handoff'&&mode==='player'&&selected){
+      handoffTarget={session:lease,series:selected.id,previous:history[selected.id]};
+    }
     const data=await raw<{history:typeof history}>('progress.read');if(!valid(ticket))return;
     history=data.history??{};
-    if(!favoritesReady)await readFavorites();else await syncProgress();
+    if(!favoritesReady)await readFavorites(refresh);else if(refresh)await syncProgress(refresh);
   }
-  async function syncProgress(){
+  async function syncProgress(refresh:ProgressRefresh,session?:number){
     const ticket=epoch;
-    try{const data=await raw<Account>('progress.sync');if(!valid(ticket))return;acceptAccount(data);if(data.operation==='pending')poll(ticket);}
-    catch(error){if(valid(ticket))warn(error);}
+    const args=account.progress_handoff?{automatic:true,handoff:refresh==='handoff',...(session===undefined?{}:{session})}:{};
+    try{
+      const data=await raw<Account>('progress.sync',args);if(!valid(ticket))return;
+      syncStarted=true;acceptAccount({...data,operation_method:'progress.sync'});if(data.operation==='pending')poll(ticket);
+    }catch(error){
+      if(!valid(ticket))return;
+      clearResumeUpdate();
+      if(!/account_busy|player_busy|stale_|inactive_/.test(String(error)))reportSyncFailure();
+    }
   }
   function poll(ticket:number){
     clearTimeout(timer);
@@ -206,8 +256,8 @@
       if(!valid(ticket))return;
       try{
         const previous=account.state;const data=await raw<Account>('account.status');if(!valid(ticket))return;acceptAccount(data);
-        if(syncAfterFavorites&&!favoritesPending&&data.operation!=='pending'){syncAfterFavorites=false;await syncProgress();return;}
-        if(previous!=='signed_in'&&data.state==='signed_in')await signedIn(ticket);
+        if(syncAfterFavorites&&!favoritesPending&&data.operation!=='pending'){const refresh=syncAfterFavorites;syncAfterFavorites=undefined;await syncProgress(refresh);return;}
+        if(previous!=='signed_in'&&data.state==='signed_in'){await signedIn(ticket,'initial');return;}
         if(loginPending(data.state)||data.operation==='pending')poll(ticket);
         else if(data.error)notice(message(data.error),true);
       }catch(error){if(valid(ticket))warn(error);}
@@ -215,6 +265,7 @@
   }
   async function login(){
     if(!active||!live||busy)return;signedOut=false;busy=true;const ticket=epoch;favorites=[];favoritesReady=false;favoritesPending=false;items=[];history={};coverCache.clear();coverEpoch++;
+    resetProgressRefresh();
     try{const data=await raw<Account>('account.login');if(!valid(ticket))return;account=data;notice('请使用红果短剧 App 扫码；登录信息安全保存在本机');poll(ticket);}
     catch(error){if(valid(ticket))warn(error);}finally{if(valid(ticket))busy=false;}
   }
@@ -224,6 +275,7 @@
   }
   async function logout(){
     clearTimeout(timer);detach();lease=undefined;mode='list';favorites=[];favoritesReady=false;favoritesPending=false;items=[];history={};coverCache.clear();coverEpoch++;
+    resetProgressRefresh();
     const ticket=epoch;
     try{const data=await raw<Account>('account.logout');if(valid(ticket)){signedOut=data.state==='idle'&&!data.error;account=data;notice('已退出账号并删除其保存凭据');}}catch(error){if(valid(ticket))warn(error);}
   }
@@ -233,11 +285,12 @@
       items=more?[...items,...data.items]:data.items;page=requested;hasMore=data.has_more;searched=true;notice(`搜索完成：${word}`);
     }catch(error){if(valid(ticket))warn(error);}finally{if(valid(ticket))busy=false;}
   }
-  async function readFavorites(){
-    if(favoritesPending)return;favoritesPending=true;syncAfterFavorites=true;
+  async function readFavorites(refresh?:ProgressRefresh){
+    if(favoritesPending)return;favoritesPending=true;syncAfterFavorites=refresh;
     const ticket=epoch;
-    try{const data=await raw<Account>('favorites.read');if(!valid(ticket))return;acceptAccount(data);if(data.operation==='pending')poll(ticket);else{syncAfterFavorites=false;await syncProgress();}}
-    catch(error){if(valid(ticket)){favoritesPending=false;syncAfterFavorites=false;warn(error);}}
+    try{const data=await raw<Account>('favorites.read');if(!valid(ticket))return;acceptAccount(data);if(data.operation==='pending'){poll(ticket);return;}}
+    catch(error){if(!valid(ticket))return;favoritesPending=false;warn(error);}
+    if(valid(ticket)&&syncAfterFavorites){const next=syncAfterFavorites;syncAfterFavorites=undefined;await syncProgress(next);}
   }
   async function chooseTab(value:'search'|'favorites'){tab=value;if(accountOnly){settingsChange(false);return;}if(value==='favorites'&&account.state==='signed_in'&&!favoritesReady)await readFavorites();}
   async function favorite(item:Item){
@@ -246,7 +299,7 @@
     try{const data=await raw<Account>('favorites.set',{series:item.id,favorite:target});if(!valid(ticket))return;acceptAccount(data);if(data.operation==='pending')poll(ticket);}
     catch(error){if(valid(ticket)){favoritesPending=false;favoriteChange=null;warn(error);}}
   }
-  async function open(item:Item){if(selected?.id!==item.id)episodes=[];selected=item;episode=history[item.id]?.episode??1;position=history[item.id]?.time??0;watched=position;duration=0;mode='player';await tick();await load(true);}
+  async function open(item:Item){clearResumeUpdate();if(selected?.id!==item.id)episodes=[];selected=item;episode=history[item.id]?.episode??1;position=history[item.id]?.time??0;watched=position;duration=0;mode='player';await tick();await load(true);}
   async function load(autoplay:boolean){
     if(!selected||!live)return;
     const request=++playRequest;playerLoading=true;playbackError=false;quality=requestedQuality;const ticket=epoch;const current=()=>valid(ticket)&&request===playRequest;detach();lease=undefined;qualities=[];
@@ -266,6 +319,14 @@
   }
   export async function toggle(){
     if(!live||mode!=='player'||playerLoading)return;
+    const next=resumeUpdate;clearResumeUpdate();
+    if(next){
+      if(next.episode!==episode||playbackError||!source||video.error){
+        episode=next.episode;position=watched=next.time;duration=0;await load(true);return;
+      }
+      lastLocalCheckpoint=selected&&{series:selected.id,episode,time:next.time};
+      seekTo(Math.min(next.time,Math.max(0,duration-.05)));
+    }
     if(playbackError||!source||video.error){await load(true);return;}
     if(video.paused){try{await video.play();}catch(error){warn(error);}}
     else{video.pause();cancelPrefetch();void checkpoint(true).catch(warn);}
@@ -277,6 +338,7 @@
   }
   export function pause(){cancelPrefetch();seeking=null;resetBoost();if(video)video.pause();stopFrames();playing=false;}
   function seekTo(target:number){
+    clearResumeUpdate();
     position=target;frameTarget=target;seeking=null;frames();video.currentTime=target;
   }
   function commitSeek(){if(seeking!==null&&source)seekTo(seeking);}
@@ -290,9 +352,9 @@
       playerError(data.error??(code===4?'browser_format_unsupported':code===3?'browser_decode_failed':'media_network_error'),'浏览器播放');
     }catch(error){if(valid(ticket))warn(error);}
   }
-  async function leavePlayer(){playRequest++;playerLoading=false;pause();const pending=opening;await checkpoint(true).catch(warn);detach();const old=lease;lease=undefined;mode='list';
+  async function leavePlayer(){clearResumeUpdate();playRequest++;playerLoading=false;pause();const pending=opening;await checkpoint(true).catch(warn);detach();const old=lease;lease=undefined;mode='list';
     try{const session=old??(pending? (await pending).session:undefined);if(session!==undefined)await raw('playback.close',{session});}catch(error){if(String(error)!=='media_not_loaded')warn(error);}}
-  async function changeEpisode(value:number){if(value===episode)return;await checkpoint(true).catch(warn);episode=value;position=watched=0;await load(true);}
+  async function changeEpisode(value:number){clearResumeUpdate();if(value===episode)return;await checkpoint(true).catch(warn);episode=value;position=watched=0;await load(true);}
   async function changeQuality(value:string){requestedQuality=quality=value;position=video?.currentTime??position;await load(!source||!!video?.error||playing);}
   function ended(){if(!live||!active||playerLoading||!video.ended)return;playing=false;stopFrames();const next=adjacent(episodes,episode,1);if(next!==undefined)void changeEpisode(next);}
 </script>

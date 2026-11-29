@@ -1,6 +1,20 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {coverPixels,watchedLabel,filterFavorites,loginPending,adjacent,message,qualityLabels,favoriteValue,playbackDetails,playerPreferences,danmakuTimeline} from '../src/hongguo.ts';
+import {progressRefresh,newerProgress,coverPixels,watchedLabel,filterFavorites,loginPending,adjacent,message,qualityLabels,favoriteValue,playbackDetails,playerPreferences,danmakuTimeline} from '../src/hongguo.ts';
+test('progress refresh observes the away threshold and failed-query cooldown',()=>{
+  assert.equal(progressRefresh(0,undefined,false,undefined),'initial');
+  assert.equal(progressRefresh(30_000,1,true,undefined),undefined);
+  assert.equal(progressRefresh(30_000,0,true,undefined),'handoff');
+  assert.equal(progressRefresh(300_000,0,true,1),undefined);
+  assert.equal(progressRefresh(300_001,0,true,1),'handoff');
+});
+test('a newer phone rewind wins by timestamp',()=>{
+  const desktop={episode:8,time:10,updated:100};
+  const rewind={episode:7,time:2,updated:101};
+  assert.equal(newerProgress(rewind,desktop),true);
+  assert.equal(newerProgress({...rewind,updated:100},desktop),false);
+  assert.equal(newerProgress({...rewind,updated:99},desktop),false);
+});
 test('danmaku reuses a lane when its text tail clears the entrance, before leaving the screen',()=>{
   const rows=[1000,0,0,0,0,999].map((offset_ms,index)=>({offset_ms,text:String(index)}));
   assert.deepEqual(danmakuTimeline(rows,()=>64).map(({text,lane,width})=>[text,lane,width]),[['1',0,64],['2',1,64],['3',2,64],['4',3,64],['0',0,64]]);

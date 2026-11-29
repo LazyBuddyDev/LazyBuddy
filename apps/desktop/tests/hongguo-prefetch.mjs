@@ -104,5 +104,37 @@ try{
  assert.equal(await page.evaluate(()=>fixture.calls.filter(c=>c.method==='danmaku.read').length),reads);
  assert.deepEqual(errors,[]);await page.close();
  console.log('Passed: danmaku fixed pixel speed at narrow/wide sizes, multiple comments per lane with spacing, pause/seek, default off, toggle, episode changes and hidden silence.');
+ for(const late of [false,true]){
+  const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/hongguo-prefetch-fixture.html?handoff`);
+  await page.getByRole('button',{name:'收藏',exact:true}).click();
+  await page.waitForFunction(()=>fixture.calls.filter(c=>c.method==='progress.sync').length===1);
+  await page.getByRole('button',{name:'刷新收藏',exact:true}).click();
+  await page.getByRole('button',{name:'播放连播样例',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('video')?.currentTime>.05);
+  await page.evaluate(()=>fixture.visible(false));
+  await page.evaluate(()=>fixture.visible(true,28_000));
+  await page.getByRole('button',{name:'播放',exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>fixture.calls.filter(c=>c.method==='progress.sync').length),1);
+  await page.evaluate(()=>fixture.visible(false));
+  if(!late)await page.evaluate(()=>fixture.phoneProgress(2));
+  await page.evaluate(()=>fixture.visible(true,30_000));
+  await page.getByRole('button',{name:'播放',exact:true}).waitFor();
+  assert.equal(await page.locator('video').evaluate(v=>v.paused),true);
+  if(!late)await page.waitForFunction(()=>fixture.notices.some(text=>text.includes('继续播放将从第2集')));
+  await page.getByRole('button',{name:'播放',exact:true}).click();
+  await page.waitForFunction(episode=>{
+   const v=document.querySelector('video');return v&&!v.paused&&v.getAttribute('src')?.includes(`episode=${episode}`);
+  },late?1:2);
+  if(late){
+   await page.evaluate(()=>fixture.phoneProgress(2));
+   await page.waitForFunction(()=>!fixture.syncPending());
+   assert.equal(await page.getByLabel('选集',{exact:true}).inputValue(),'1');
+  }
+  const sync=await page.evaluate(()=>fixture.calls.filter(c=>c.method==='progress.sync').map(c=>c.args));
+  assert.deepEqual(sync,[{automatic:true,handoff:false},{automatic:true,handoff:true,session:1}]);
+  assert.deepEqual(errors,[]);await page.close();
+ }
+ console.log('Passed: short and long returns, one handoff read, paused resume, and playback before a late result.');
  await writeFile(output+'timings.json',JSON.stringify({scope:'local real-media fixture, simulated 600ms preparation; not upstream performance',results},null,2));console.log(JSON.stringify(results));
 }finally{await browser?.close();await server.close();await rm(scratch,{recursive:true,force:true});}
