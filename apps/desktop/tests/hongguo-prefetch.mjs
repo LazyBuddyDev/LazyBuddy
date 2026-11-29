@@ -104,7 +104,8 @@ try{
  assert.equal(await page.evaluate(()=>fixture.calls.filter(c=>c.method==='danmaku.read').length),reads);
  assert.deepEqual(errors,[]);await page.close();
  console.log('Passed: danmaku fixed pixel speed at narrow/wide sizes, multiple comments per lane with spacing, pause/seek, default off, toggle, episode changes and hidden silence.');
- for(const late of [false,true]){
+ for(const choice of ['remote','local','late','leave']){
+  const late=choice==='late';
   const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(String(e)));
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/hongguo-prefetch-fixture.html?handoff`);
   await page.getByRole('button',{name:'收藏',exact:true}).click();
@@ -121,20 +122,46 @@ try{
   await page.evaluate(()=>fixture.visible(true,30_000));
   await page.getByRole('button',{name:'播放',exact:true}).waitFor();
   assert.equal(await page.locator('video').evaluate(v=>v.paused),true);
-  if(!late)await page.waitForFunction(()=>fixture.notices.some(text=>text.includes('继续播放将从第2集')));
-  await page.getByRole('button',{name:'播放',exact:true}).click();
+  const banner=page.getByRole('group',{name:'选择续播断点'});
+  if(!late){
+   await page.setViewportSize({width:440,height:620});
+   await banner.waitFor();
+   assert.ok(await banner.evaluate(element=>{
+    const banner=element.getBoundingClientRect(),stage=element.parentElement.getBoundingClientRect();
+    return banner.left>=stage.left&&banner.right<=stage.right&&element.scrollWidth<=element.clientWidth;
+   }),'handoff banner fits the narrow player');
+   assert.match(await banner.innerText(),/手机已看到第 2 集 00:00，本机停在第 1 集 \d\d:\d\d/);
+   await page.getByRole('button',{name:'播放',exact:true}).click();
+   assert.equal(await page.locator(':focus').innerText(),'从本机续播');
+   assert.equal(await page.locator('video').evaluate(v=>v.paused),true);
+   if(choice==='leave'){
+    await page.evaluate(()=>fixture.visible(false));
+    await banner.waitFor({state:'detached'});
+    assert.equal(await page.evaluate(()=>fixture.calls.some(c=>c.method==='progress.choose_local')),false);
+    await page.close();continue;
+   }
+   if(choice==='local')await page.keyboard.press('Space');
+   else await banner.getByRole('button',{name:'从手机断点续播'}).click();
+  }else await page.getByRole('button',{name:'播放',exact:true}).click();
   await page.waitForFunction(episode=>{
    const v=document.querySelector('video');return v&&!v.paused&&v.getAttribute('src')?.includes(`episode=${episode}`);
-  },late?1:2);
+  },choice==='remote'?2:1);
   if(late){
    await page.evaluate(()=>fixture.phoneProgress(2));
    await page.waitForFunction(()=>!fixture.syncPending());
    assert.equal(await page.getByLabel('选集',{exact:true}).inputValue(),'1');
+   assert.equal(await banner.count(),0);
+  }
+  const writes=await page.evaluate(()=>fixture.calls.filter(c=>c.method==='progress.choose_local').map(c=>c.args));
+  assert.deepEqual(writes,choice==='local'?[{token:'0123456789abcdef0123456789abcdef'}]:[]);
+  if(choice==='local'){
+   await page.waitForFunction(()=>fixture.notices.some(text=>text.includes('未能确认云端断点已更新')));
+   assert.equal(await page.locator('video').evaluate(v=>v.paused),false);
   }
   const sync=await page.evaluate(()=>fixture.calls.filter(c=>c.method==='progress.sync').map(c=>c.args));
-  assert.deepEqual(sync,[{automatic:true,handoff:false},{automatic:true,handoff:true,session:1}]);
+  assert.deepEqual(sync,[{automatic:true,handoff:false},{automatic:true,handoff:true,session:1,series:'1'}]);
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('Passed: short and long returns, one handoff read, paused resume, and playback before a late result.');
+ console.log('Passed: handoff banner, both resume choices, an unsuccessful write, keyboard focus, leaving and late results.');
  await writeFile(output+'timings.json',JSON.stringify({scope:'local real-media fixture, simulated 600ms preparation; not upstream performance',results},null,2));console.log(JSON.stringify(results));
 }finally{await browser?.close();await server.close();await rm(scratch,{recursive:true,force:true});}

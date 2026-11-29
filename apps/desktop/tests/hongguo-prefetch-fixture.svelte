@@ -7,6 +7,7 @@
   let offset=0;const clock=performance.now.bind(performance);
   if(handoff)Object.defineProperty(performance,'now',{value:()=>clock()+offset});
   let result:{episode:number;time:number;updated:number}|undefined;
+  let local:{episode:number;time:number;updated:number}|undefined;
   let pending=false;
   const fixture={calls:[] as any[],notices:[] as string[],async visible(value:boolean,elapsed=0){offset+=elapsed;active=value;await tick();},async settings(value:boolean){active=false;await tick();accountOnly=value;active=true;},nextReady:()=>next===current+1&&performance.now()>=warmAt,
     phoneProgress(episode:number){result={episode,time:.6,updated:Date.now()/1000+1};},syncPending:()=>pending};
@@ -14,7 +15,7 @@
   const snapshot=()=>({session,series:'1',episode:current,loading:performance.now()<readyAt,prepared:performance.now()>=readyAt,episodes:[1,2,3],available_qualities:[360],danmaku:true,resource:performance.now()>=readyAt?{url:`/tests/prefetch-fixture.mp4?episode=${current}`,mime:'video/mp4'}:null});
   (window as any).__TAURI_INTERNALS__={invoke:async(command:string,request:any)=>{
     const {method,args}=request;fixture.calls.push({method,args,at:performance.now()});
-    if(method==='account.restore')return {state:'signed_in',name:'样例',progress_handoff:handoff};
+    if(method==='account.restore')return {state:'signed_in',name:'样例',progress_handoff:handoff,progress_choice:handoff};
     if(method==='progress.read')return {history:{}};
     if(method==='progress.sync'){
       pending=!!args.handoff;
@@ -22,7 +23,12 @@
     }
     if(method==='account.status'&&pending){
       if(!result)return {state:'signed_in',operation:'pending',operation_method:'progress.sync'};
-      pending=false;return {state:'signed_in',operation:null,operation_method:'progress.sync',history:{1:result}};
+      pending=false;return {state:'signed_in',operation:null,operation_method:'progress.sync',history:{1:result},
+        progress_offer:local&&{series:'1',token:'0123456789abcdef0123456789abcdef',local,remote:result}};
+    }
+    if(method==='progress.choose_local'){
+      await new Promise(resolve=>setTimeout(resolve,650));
+      return {state:'signed_in',operation:null,progress_choice_result:'failed'};
     }
     if(method==='favorites.read')return {state:'signed_in',favorites:[{id:'1',title:'连播样例',episodes:3}],operation:null};
     if(method==='playback.open'){
@@ -30,7 +36,8 @@
     }
     if(method==='playback.prefetch'){if(enabled&&next===undefined){next=current+1;warmAt=performance.now()+delay;}return snapshot();}
     if(method==='playback.prefetch_cancel'||method==='playback.suspend'||method==='playback.close'){next=undefined;return snapshot();}
-    if(method==='playback.status'||method==='playback.checkpoint'||method==='playback.resume')return snapshot();
+    if(method==='playback.checkpoint'){local={episode:current,time:args.position,updated:Date.now()/1000};return snapshot();}
+    if(method==='playback.status'||method==='playback.resume')return snapshot();
     if(method==='danmaku.read'){
       const text=`第${current}集弹幕`;await new Promise(resolve=>setTimeout(resolve,150));
       return {items:[{text,offset_ms:0},{text:'稍后出现',offset_ms:500},{text:'同轨后续',offset_ms:1800}]};

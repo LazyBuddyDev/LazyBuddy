@@ -44,8 +44,10 @@
   export function loadingNotice(){return showLoader?`${playerTitle} 加载中…`:undefined;}
   let cancelMetadata:(()=>void)|undefined;let history=$state<Record<string,WatchProgress>>({});
   let awaySince:number|undefined;let contentLive=false;let syncStarted=false;let syncFailedAt:number|undefined;
-  let handoffTarget:{series:string;session:number|undefined;previous:WatchProgress|undefined}|undefined;
-  let resumeUpdate:WatchProgress|undefined;let lastLocalCheckpoint:{series:string;episode:number;time:number}|undefined;
+  let handoffTarget:{series:string;session:number|undefined;local:WatchProgress}|undefined;
+  let resumeUpdate=$state<{local:WatchProgress;remote:WatchProgress;token?:string}>();
+  let localResumeButton=$state<HTMLButtonElement>();
+  let lastLocalCheckpoint:{series:string;episode:number;time:number}|undefined;
   let opening:Promise<Playback>|undefined;
   let prefetchedLease:number|undefined;
   function prefetchNext(){
@@ -178,7 +180,7 @@
         try{
           const session=lease;
           if(refresh==='handoff'&&account.progress_handoff&&selected){
-            handoffTarget={session,series:selected.id,previous:history[selected.id]};
+            captureHandoff(selected.id);
             await syncProgress(refresh,session);
           }
           if(valid(ticket)){
@@ -205,14 +207,27 @@
         const target=handoffTarget;handoffTarget=undefined;
         const value=target&&data.history[target.series];
         if(target&&target.session===lease&&target.series===selected?.id&&!playing&&seeking===null
-          &&newerProgress(value,target.previous)&&(value.episode!==episode||Math.abs(value.time-watched)>=.001)){
-          resumeUpdate=value;
-          notice(`继续播放将从第${value.episode}集 ${formatTime(value.time)} 开始`);
+          &&newerProgress(value,target.local)&&(value.episode!==target.local.episode||Math.abs(value.time-target.local.time)>=.001)){
+          const offer=data.progress_offer;
+          const matching=offer?.series===target.series&&offer.remote.updated===value.updated
+            &&offer.remote.episode===value.episode&&offer.remote.time===value.time
+            &&offer.local.episode===target.local.episode&&Math.abs(offer.local.time-target.local.time)<.05;
+          resumeUpdate={local:matching?offer.local:target.local,remote:value,token:matching?offer.token:undefined};
         }
         history={...history,...Object.fromEntries(Object.entries(data.history).filter(([id,value])=>newerProgress(value,history[id])))};
       }
       if(data.sync_error)reportSyncFailure();
       else syncFailedAt=undefined;
+    }
+    if(data.operation_method==='progress.choose_local'&&data.operation!=='pending'){
+      if(data.progress_choice_result==='synced'){
+        history={...history,...Object.fromEntries(Object.entries(data.history??{}).filter(([id,value])=>newerProgress(value,history[id])))};
+        notice('已从本机续播并同步断点');
+      }else if(data.progress_choice_result==='changed'){
+        notice('手机断点已更新，本次从本机续播，云端保留手机进度');
+      }else if(data.progress_choice_result){
+        notice('已从本机续播，未能确认云端断点已更新',true);
+      }
     }
     if(data.favorites_error)notice(message(data.favorites_error),true);
     if(favoritesPending&&data.operation!=='pending'){
@@ -222,6 +237,10 @@
     }
   }
   function clearResumeUpdate(){handoffTarget=undefined;resumeUpdate=undefined;}
+  $effect(()=>{if(seeking!==null)clearResumeUpdate();});
+  function captureHandoff(series:string){
+    handoffTarget={series,session:lease,local:{episode,time:watched,updated:history[series]?.updated??0}};
+  }
   function resetProgressRefresh(){syncStarted=false;syncFailedAt=undefined;clearResumeUpdate();lastLocalCheckpoint=undefined;}
   function reportSyncFailure(){
     if(syncFailedAt===undefined||performance.now()-syncFailedAt>=300_000){
@@ -232,7 +251,7 @@
     notice(`已登录 ${account.name}`);
     if(accountOnly)return;
     if(refresh==='handoff'&&mode==='player'&&selected){
-      handoffTarget={session:lease,series:selected.id,previous:history[selected.id]};
+      captureHandoff(selected.id);
     }
     const data=await raw<{history:typeof history}>('progress.read');if(!valid(ticket))return;
     history=data.history??{};
@@ -240,7 +259,8 @@
   }
   async function syncProgress(refresh:ProgressRefresh,session?:number){
     const ticket=epoch;
-    const args=account.progress_handoff?{automatic:true,handoff:refresh==='handoff',...(session===undefined?{}:{session})}:{};
+    const series=refresh==='handoff'&&account.progress_choice?handoffTarget?.series:undefined;
+    const args=account.progress_handoff?{automatic:true,handoff:refresh==='handoff',...(session===undefined?{}:{session}),...(series===undefined?{}:{series})}:{};
     try{
       const data=await raw<Account>('progress.sync',args);if(!valid(ticket))return;
       syncStarted=true;acceptAccount({...data,operation_method:'progress.sync'});if(data.operation==='pending')poll(ticket);
@@ -319,17 +339,37 @@
   }
   export async function toggle(){
     if(!live||mode!=='player'||playerLoading)return;
-    const next=resumeUpdate;clearResumeUpdate();
-    if(next){
-      if(next.episode!==episode||playbackError||!source||video.error){
-        episode=next.episode;position=watched=next.time;duration=0;await load(true);return;
-      }
-      lastLocalCheckpoint=selected&&{series:selected.id,episode,time:next.time};
-      seekTo(Math.min(next.time,Math.max(0,duration-.05)));
-    }
+    if(resumeUpdate){localResumeButton?.focus();return;}
+    clearResumeUpdate();
     if(playbackError||!source||video.error){await load(true);return;}
     if(video.paused){try{await video.play();}catch(error){warn(error);}}
     else{video.pause();cancelPrefetch();void checkpoint(true).catch(warn);}
+  }
+  async function writeLocalChoice(token:string){
+    const ticket=epoch;
+    try{
+      const data=await raw<Account>('progress.choose_local',{token});
+      if(!valid(ticket))return;
+      acceptAccount({...data,operation_method:'progress.choose_local'});
+      if(data.operation==='pending')poll(ticket);
+    }catch(error){
+      if(valid(ticket))notice('已从本机续播，未能确认云端断点已更新',true);
+    }
+  }
+  async function chooseResume(choice:'local'|'remote'){
+    if(!resumeUpdate||!live||playerLoading)return;
+    const next=resumeUpdate[choice],token=resumeUpdate.token;
+    clearResumeUpdate();
+    video?.focus({preventScroll:true});
+    if(choice==='local'){
+      if(token)void writeLocalChoice(token);
+      else notice('已从本机续播，本机断点未写回云端');
+    }
+    if(next.episode!==episode||playbackError||!source||video.error){
+      episode=next.episode;position=watched=next.time;duration=0;await load(true);return;
+    }
+    seekTo(Math.min(next.time,Math.max(0,duration-.05)));
+    await toggle();
   }
   function setVolume(value:number){volume=Math.max(0,Math.min(1,Math.round(value*100)/100));}
   function volumeKey(event:KeyboardEvent){
@@ -370,6 +410,15 @@
     <section class="content-width feature-page feature-settings">{@render tabs()}<div class="settings-actions"><button onclick={login} disabled={!active||!live||busy||loginPending(account.state)}>登录</button></div></section>
   {:else if mode==='player'}
     <section class="player-page"><div class="video-stage" class:paused={!playing} bind:clientWidth={stageWidth}>
+      {#if resumeUpdate}
+        <div class="resume-banner" role="group" aria-label="选择续播断点">
+          <p aria-live="polite">手机已看到第 {resumeUpdate.remote.episode} 集 {formatTime(resumeUpdate.remote.time)}，本机停在第 {resumeUpdate.local.episode} 集 {formatTime(resumeUpdate.local.time)}。</p>
+          <div class="resume-actions">
+            <button onclick={()=>chooseResume('remote')} disabled={playerLoading}>从手机断点续播</button>
+            <button bind:this={localResumeButton} onclick={()=>chooseResume('local')} disabled={playerLoading}>从本机续播</button>
+          </div>
+        </div>
+      {/if}
       <video class="focus-inset" role="button" tabindex="0" onclick={toggle} onkeydown={event=>{if(event.code==='Enter'&&!event.repeat){event.preventDefault();void toggle();}}} onpointerdown={hold} onpointerup={release} onpointercancel={resetBoost} onlostpointercapture={resetBoost} oncontextmenu={event=>event.preventDefault()} bind:this={video} src={source} preload="metadata" crossorigin="anonymous" playsinline bind:muted bind:volume ontimeupdate={()=>{if(video.readyState>0&&seeking===null&&frameTarget===null)position=video.currentTime;}} onplay={()=>{if(!live){video.pause();return;}playing=true;frames();}}
         onwaiting={()=>buffering=true} onplaying={()=>buffering=false}
         onpause={()=>{buffering=false;seeking=null;resetBoost();playing=false;stopFrames();}} onended={ended} onerror={videoError} aria-label="红果短剧视频"><track kind="captions"/></video>
@@ -418,6 +467,9 @@
 {/if}
 
 <style>
+  .resume-banner{position:absolute;z-index:3;inset:56px 12px auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;background:var(--surface-base);color:var(--text);border:1px solid var(--line)}
+  .resume-banner p{flex:1 1 220px;margin:0}
+  .resume-actions{display:flex;flex-wrap:wrap;gap:8px}
   .danmaku-overlay{position:absolute;inset:52px 0 auto;height:88px;overflow:hidden;pointer-events:none}
   .danmaku-overlay span{position:absolute;white-space:nowrap;color:#fff;font-size:14px;font-weight:600;line-height:22px;text-shadow:0 1px 3px #000,0 0 2px #000}
   .qr-dialog{align-items:center}.qr-dialog img{width:220px;height:220px;object-fit:contain;background:white}.qr-dialog button{align-self:stretch}

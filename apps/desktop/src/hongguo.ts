@@ -5,8 +5,9 @@ export function playerPreferences(value:unknown){
   return {volume:number(p.volume,0,1,.5),speed:number(p.speed,.25,4,1),mute:p.muteChosen===true&&p.mute===true,muteChosen:p.muteChosen===true,quality:typeof p.quality==='string'&&['360p','480p','720p','1080p'].includes(p.quality)?p.quality:'720p',favorites:p.favorites===true};
 }
 export type WatchProgress = {episode:number;time:number;updated:number};
+export type ProgressOffer = {token:string;series:string;local:WatchProgress;remote:WatchProgress};
 export type ProgressRefresh = 'initial'|'handoff';
-export type Account = {state:string;name:string;qr_png?:string;error?:string|null;favorites_error?:string|null;favorites?:Item[];operation?:string|null;operation_method?:string|null;history?:Record<string,WatchProgress>;sync_error?:string|null;progress_handoff?:boolean};
+export type Account = {state:string;name:string;qr_png?:string;error?:string|null;favorites_error?:string|null;favorites?:Item[];operation?:string|null;operation_method?:string|null;history?:Record<string,WatchProgress>;sync_error?:string|null;progress_handoff?:boolean;progress_choice?:boolean;progress_offer?:ProgressOffer;progress_choice_result?:'synced'|'changed'|'expired'|'unavailable'|'failed'|null};
 
 export function progressRefresh(now:number,awaySince:number|undefined,started:boolean,failedAt:number|undefined):ProgressRefresh|undefined {
   if(failedAt!==undefined&&now-failedAt<300_000)return;

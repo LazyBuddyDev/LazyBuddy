@@ -294,6 +294,7 @@ fn allowed(method: &str) -> bool {
             | "favorites.set"
             | "progress.read"
             | "progress.sync"
+            | "progress.choose_local"
             | "cover.read"
     )
 }
@@ -616,6 +617,7 @@ mod tests {
         assert!(allowed("account.login"));
         assert!(!allowed("media.open"));
         assert!(allowed("progress.sync"));
+        assert!(allowed("progress.choose_local"));
     }
     #[test]
     fn old_packages_cannot_silently_use_production_credentials() {
