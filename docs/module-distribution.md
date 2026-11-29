@@ -45,6 +45,15 @@ python -B scripts/package_base.py --output target/packages/base
 
 核对新配置公钥与既有客户端信任根一致，再按发布范围更新正式配置。基础包输出目录也须为新的或已核实清理的位置。先上传完整模块ZIP，再将签名目录原文与`.sig`一起原样部署至`docs/modules/`，由Pages提供固定目录端点。`.gitattributes`禁止换行转换；目录与签名不同步时允许校验失败，不能关闭校验。功能页按目录与已安装状态提供安装/更新/卸载。
 
+发布时先上传目录引用的不可变模块包。可以先部署新目录，再切换信任配置，也可以把 `module-catalog.json`、新目录和签名放进同一个提交。推送前验签实际推送的提交。目录或签名仅存在于工作区、暂存区或发布产物目录时，预检会拒绝推送。
+
+```bash
+git config --local core.hooksPath scripts/git-hooks
+./target/tools/release/Scripts/python.exe -B scripts/release_catalog_check.py HEAD
+```
+
+发布工作区启用上述 Git hook 后，推送 `main` 或版本标签时会自动检查目标提交。已有其他 hook 的工作区将相同检查接入现有 hook。使用 GitHub CLI 直接创建 Release 前，传入实际打包提交做同一预检。CI 在编译前验签。宿主和安装资产上传后，再按[应用更新](app-updates.md#发布步骤)切换稳定更新入口。
+
 正式版前测试安装包复用现有测试分发入口，不为每次修复新建预览发布；同步包、校验值、说明、来源提交与证据。实现变化仍增加模块内部版本与精确依赖，使客户端识别更新；不可变包目录不能复用。正式稳定版快照另按授权建立。
 
 ## 在线验收

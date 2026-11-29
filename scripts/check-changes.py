@@ -32,7 +32,7 @@ def plan(paths, root=ROOT):
             python_tests.add('scripts/verify/test-app-release.py')
         if name in ('scripts/assemble-catalog.py',):
             python_tests.add('scripts/verify/test-catalog-assembly.py')
-        if name.startswith('docs/modules/') or name in ('scripts/sign-catalog.py', 'scripts/windows_signing_key.py', '.gitattributes', 'module-catalog.json'):
+        if name.startswith('docs/modules/') or name in ('scripts/sign-catalog.py', 'scripts/windows_signing_key.py', 'scripts/release_catalog_check.py', 'scripts/git-hooks/pre-push', '.gitattributes', 'module-catalog.json'):
             python_tests.add('scripts/verify/test-signing-key.py')
         for member, package in members.items():
             if not name.startswith(member + '/'):

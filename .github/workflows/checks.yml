@@ -28,6 +28,8 @@ jobs:
           python-version: '3.13'
       - name: Signing tool dependencies
         run: python -m pip install --disable-pip-version-check cryptography==46.0.3
+      - name: Verify committed module catalog
+        run: python -B scripts/release_catalog_check.py HEAD
       - uses: actions/cache@v4
         with:
           path: |
