@@ -20,7 +20,7 @@
     if(method==='playback.status'||method==='playback.checkpoint'||method==='playback.resume')return snapshot();
     if(method==='danmaku.read'){
       const text=`第${current}集弹幕`;await new Promise(resolve=>setTimeout(resolve,150));
-      return {items:[{text,offset_ms:0},{text:'稍后出现',offset_ms:500}]};
+      return {items:[{text,offset_ms:0},{text:'稍后出现',offset_ms:500},{text:'同轨后续',offset_ms:1800}]};
     }
     return {};
   }};

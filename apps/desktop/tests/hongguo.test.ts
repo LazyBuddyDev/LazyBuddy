@@ -1,10 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {coverPixels,watchedLabel,filterFavorites,loginPending,adjacent,message,qualityLabels,favoriteValue,playbackDetails,playerPreferences,danmakuTimeline} from '../src/hongguo.ts';
-test('danmaku assigns four lanes in time order and reuses a lane once clear',()=>{
-  const rows=[5000,0,0,0,0,1].map((offset_ms,index)=>({offset_ms,text:String(index)}));
-  assert.deepEqual(danmakuTimeline(rows).map(({text,lane})=>[text,lane]),[['1',0],['2',1],['3',2],['4',3],['0',0]]);
-  assert.equal(rows[0].offset_ms,5000);
+test('danmaku reuses a lane when its text tail clears the entrance, before leaving the screen',()=>{
+  const rows=[1000,0,0,0,0,999].map((offset_ms,index)=>({offset_ms,text:String(index)}));
+  assert.deepEqual(danmakuTimeline(rows,()=>64).map(({text,lane,width})=>[text,lane,width]),[['1',0,64],['2',1,64],['3',2,64],['4',3,64],['0',0,64]]);
+  assert.equal(rows[0].offset_ms,1000);
+});
+test('danmaku reserves enough entrance space for long text',()=>{
+  const rows=[0,0,0,0,1000,3000].map((offset_ms,index)=>({offset_ms,text:String(index)}));
+  assert.deepEqual(danmakuTimeline(rows,()=>224).map(({text,lane})=>[text,lane]),[['0',0],['1',1],['2',2],['3',3],['5',0]]);
 });
 test('player preferences preserve mute independently of volume and reject damaged storage',()=>{
   assert.deepEqual(playerPreferences({volume:0,mute:false,muteChosen:true,speed:1.5,quality:'1080p',favorites:true}),{volume:0,mute:false,muteChosen:true,speed:1.5,quality:'1080p',favorites:true});

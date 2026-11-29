@@ -7,15 +7,17 @@ export function playerPreferences(value:unknown){
 export type Account = {state:string;name:string;qr_png?:string;error?:string|null;favorites_error?:string|null;favorites?:Item[];operation?:string|null;history?:Record<string,{episode:number;time:number}>;sync_error?:string|null};
 export type Playback = {session:number;loading:boolean;prepared:boolean;suspended:boolean;resource:{url:string;mime:string}|null;episodes?:number[];available_qualities?:number[];error?:string|null;progress_error?:string|null;danmaku?:boolean};
 export type Danmaku = {text:string;offset_ms:number};
-export const DANMAKU_DURATION_MS=5000;
+export const DANMAKU_SPEED=80;
+const DANMAKU_GAP=16;
 
-export function danmakuTimeline(items:Danmaku[]){
+export function danmakuTimeline(items:Danmaku[],measure:(text:string)=>number){
   const freeAt=[0,0,0,0];
   return [...items].sort((a,b)=>a.offset_ms-b.offset_ms).flatMap(item=>{
     const lane=freeAt.findIndex(time=>time<=item.offset_ms);
     if(lane===-1)return [];
-    freeAt[lane]=item.offset_ms+DANMAKU_DURATION_MS;
-    return [{...item,lane}];
+    const width=measure(item.text);
+    freeAt[lane]=item.offset_ms+(width+DANMAKU_GAP)/DANMAKU_SPEED*1000;
+    return [{...item,lane,width}];
   });
 }
 export function qualityLabels(values:number[]):string[] {

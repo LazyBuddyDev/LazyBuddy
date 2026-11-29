@@ -82,6 +82,20 @@ try{
  await comments.getByText('稍后出现',{exact:true}).waitFor();
  await seekTo(.1);
  await comments.getByText('稍后出现',{exact:true}).waitFor({state:'detached'});
+ for(const width of [440,1200]){
+  await page.setViewportSize({width,height:650});
+  await seekTo(1.9);
+  const following=comments.getByText('同轨后续',{exact:true});await following.waitFor();
+  const head=await first.boundingBox(),tail=await following.boundingBox();
+  assert.equal(head.y,tail.y,'multiple comments share a lane');
+  assert.ok(tail.x-head.x-head.width>=15,'same-lane comments keep a readable gap');
+  const before=await first.boundingBox();
+  await seekTo(2.4);
+  const after=await first.boundingBox();
+  assert.ok(Math.abs(before.x-after.x-40)<1,'half a media second moves 40 pixels at both window widths');
+  await page.waitForTimeout(100);
+  assert.ok(Math.abs((await first.boundingBox()).x-after.x)<1,'paused comments stay still');
+ }
  await page.getByLabel('选集',{exact:true}).selectOption('2');
  await first.waitFor({state:'detached'});await comments.getByText('第2集弹幕',{exact:true}).waitFor();
  await page.evaluate(()=>fixture.visible(false));await comments.waitFor({state:'detached'});
@@ -89,6 +103,6 @@ try{
  await page.waitForTimeout(250);
  assert.equal(await page.evaluate(()=>fixture.calls.filter(c=>c.method==='danmaku.read').length),reads);
  assert.deepEqual(errors,[]);await page.close();
- console.log('Passed: danmaku off by default, scrolls with real media, hides without pausing, follows seeks and episode changes, and stays silent when hidden.');
+ console.log('Passed: danmaku fixed pixel speed at narrow/wide sizes, multiple comments per lane with spacing, pause/seek, default off, toggle, episode changes and hidden silence.');
  await writeFile(output+'timings.json',JSON.stringify({scope:'local real-media fixture, simulated 600ms preparation; not upstream performance',results},null,2));console.log(JSON.stringify(results));
 }finally{await browser?.close();await server.close();await rm(scratch,{recursive:true,force:true});}

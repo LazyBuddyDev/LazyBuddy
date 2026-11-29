@@ -3,7 +3,7 @@
   import {invoke} from '@tauri-apps/api/core';
   import Icon from './Icon.svelte';import Cover from './Cover.svelte';
   import Switch from './Switch.svelte';import MediaControls from './MediaControls.svelte';
-  import {danmakuTimeline,DANMAKU_DURATION_MS,type Danmaku} from './hongguo';
+  import {danmakuTimeline,DANMAKU_SPEED,type Danmaku} from './hongguo';
   import {coverPixels,watchedLabel,filterFavorites,loginPending,adjacent,message,qualityLabels,favoriteValue,playbackDetails,playerPreferences,type CoverData,type Account,type Item,type Playback} from './hongguo';
   let {active,showing,accountOnly,generation=0,notice,settingsChange}: {active:boolean;showing:boolean;accountOnly:boolean;generation?:number;notice:(text:string,error?:boolean)=>void;settingsChange:(settings:boolean)=>void}=$props();
   function savedPlayer(){try{return playerPreferences(JSON.parse(localStorage.getItem('lazybuddy.hongguo.player')??'null'));}catch{return playerPreferences(null);}}
@@ -24,6 +24,7 @@
   let source=$state<string>();let lease:number|undefined;let video=$state<HTMLVideoElement>(undefined!);
   let danmakuEnabled=$state(false);let danmakuSession=$state<number>();
   let danmakuItems=$state<ReturnType<typeof danmakuTimeline>>([]);
+  let stageWidth=$state(0);
   let playing=$state(false);let position=$state(0);let duration=$state(0);let muted=$state(saved.mute);let volume=$state(saved.volume);let speed=$state(saved.speed);
   let muteChosen=$state(saved.muteChosen);
   let playerLoading=$state(false);let seeking=$state<number|null>(null);
@@ -73,7 +74,9 @@
         if(cancelled||!active||!live||!danmakuEnabled||session!==danmakuSession)return;
         if(data.pending){retry=setTimeout(pollDanmaku,200);return;}
         if(data.error)throw new Error(data.error);
-        danmakuItems=danmakuTimeline(data.items??[]);
+        const context=document.createElement('canvas').getContext('2d')!;
+        context.font=`600 14px ${getComputedStyle(video).fontFamily}`;
+        danmakuItems=danmakuTimeline(data.items??[],text=>context.measureText(text).width);
         if(!danmakuItems.length)notice('本集暂无弹幕');
       }catch{
         if(!cancelled&&active&&live&&danmakuEnabled&&session===danmakuSession)notice('弹幕加载失败',true);
@@ -290,13 +293,13 @@
   {:else if account.state!=='signed_in'}
     <section class="content-width feature-page feature-settings">{@render tabs()}<div class="settings-actions"><button onclick={login} disabled={!active||!live||busy||loginPending(account.state)}>登录</button></div></section>
   {:else if mode==='player'}
-    <section class="player-page"><div class="video-stage" class:paused={!playing}>
+    <section class="player-page"><div class="video-stage" class:paused={!playing} bind:clientWidth={stageWidth}>
       <video class="focus-inset" role="button" tabindex="0" onclick={toggle} onkeydown={event=>{if(event.code==='Enter'&&!event.repeat){event.preventDefault();void toggle();}}} onpointerdown={hold} onpointerup={release} onpointercancel={resetBoost} onlostpointercapture={resetBoost} oncontextmenu={event=>event.preventDefault()} bind:this={video} src={source} preload="metadata" crossorigin="anonymous" playsinline bind:muted bind:volume ontimeupdate={()=>{if(video.readyState>0&&seeking===null&&frameTarget===null)position=video.currentTime;}} onplay={()=>{if(!live){video.pause();return;}playing=true;frames();}} onpause={()=>{seeking=null;resetBoost();playing=false;stopFrames();}} onended={ended} onerror={videoError} aria-label="红果短剧视频"><track kind="captions"/></video>
       {#if active&&live&&danmakuEnabled&&danmakuSession!==undefined&&danmakuItems.length}
         <div class="danmaku-overlay" aria-hidden="true">
-          {#each danmakuItems.filter(item=>position*1000>=item.offset_ms&&position*1000<item.offset_ms+DANMAKU_DURATION_MS) as item (item)}
-            {@const progress=(position*1000-item.offset_ms)/DANMAKU_DURATION_MS*100}
-            <span style:top={`${item.lane*22}px`} style:left={`${100-progress}%`} style:transform={`translateX(-${progress}%)`}>{item.text}</span>
+          {#each danmakuItems.filter(item=>position*1000>=item.offset_ms&&(position-item.offset_ms/1000)*DANMAKU_SPEED<stageWidth+item.width) as item (item)}
+            {@const distance=(position-item.offset_ms/1000)*DANMAKU_SPEED}
+            <span style:top={`${item.lane*22}px`} style:left={`${stageWidth-distance}px`}>{item.text}</span>
           {/each}
         </div>
       {/if}
