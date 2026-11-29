@@ -467,8 +467,8 @@
 {/if}
 
 <style>
-  .resume-banner{position:absolute;z-index:3;inset:56px 12px auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;background:var(--surface-base);color:var(--text);border:1px solid var(--line)}
-  .resume-banner p{flex:1 1 220px;margin:0}
+  .resume-banner{position:absolute;z-index:3;inset:56px auto auto 12px;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;background:var(--surface-base);color:var(--text);border:1px solid var(--line)}
+  .resume-banner p{min-width:0;margin:0}
   .resume-actions{display:flex;flex-wrap:wrap;gap:8px}
   .danmaku-overlay{position:absolute;inset:52px 0 auto;height:88px;overflow:hidden;pointer-events:none}
   .danmaku-overlay span{position:absolute;white-space:nowrap;color:#fff;font-size:14px;font-weight:600;line-height:22px;text-shadow:0 1px 3px #000,0 0 2px #000}

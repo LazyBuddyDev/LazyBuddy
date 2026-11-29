@@ -124,8 +124,14 @@ try{
   assert.equal(await page.locator('video').evaluate(v=>v.paused),true);
   const banner=page.getByRole('group',{name:'选择续播断点'});
   if(!late){
-   await page.setViewportSize({width:440,height:620});
+   await page.setViewportSize({width:1488,height:780});
    await banner.waitFor();
+   assert.ok(await banner.evaluate(element=>{
+    const banner=element.getBoundingClientRect(),stage=element.parentElement.getBoundingClientRect();
+    const text=element.querySelector('p').getBoundingClientRect(),actions=element.querySelector('.resume-actions').getBoundingClientRect();
+    return banner.width<stage.width*.65&&actions.left-text.right>=0&&actions.left-text.right<=16;
+   }),'handoff banner hugs its text and actions in a wide player');
+   await page.setViewportSize({width:440,height:620});
    assert.ok(await banner.evaluate(element=>{
     const banner=element.getBoundingClientRect(),stage=element.parentElement.getBoundingClientRect();
     return banner.left>=stage.left&&banner.right<=stage.right&&element.scrollWidth<=element.clientWidth;
