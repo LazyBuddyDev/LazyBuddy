@@ -1148,3 +1148,20 @@ dialog.dialog-surface::backdrop{background:#0005}
 }
 
 .video-top .video-title { flex: 1; min-width: 0; }
+
+/* Keep each icon's default proportions while sharing its region's font scale. */
+.app-shell { --button-icon-unit:calc(var(--font-interface,13px)/13); }
+button:has(> .app-icon) { min-width:calc(24*var(--button-icon-unit,1px)); min-height:calc(24*var(--button-icon-unit,1px)); }
+button .app-icon { width:calc(var(--icon-size)*var(--button-icon-unit,1px)); height:calc(var(--icon-size)*var(--button-icon-unit,1px)); }
+.setting-row, .settings-actions { --button-icon-unit:calc(var(--font-control,12px)/12); }
+.settings-nav { --button-icon-unit:calc(var(--font-navigation,12px)/12); }
+.module-page .row-actions { --button-icon-unit:calc(var(--font-module_action,11px)/11); }
+.tabs { --button-icon-unit:calc(var(--font-tabs,11px)/11); }
+.info-bar { --button-icon-unit:calc(var(--font-footer,10px)/10); min-height:calc(var(--font-footer,10px)*3.2); }
+.info-bar button { width:calc(var(--font-footer,10px)*2.2); height:calc(var(--font-footer,10px)*1.8); min-height:calc(var(--font-footer,10px)*1.8); }
+.toolbar { min-height:calc(var(--font-interface,13px)*62/13); }
+.toolbar .icon-button { min-width:calc(var(--font-interface,13px)*34/13); min-height:calc(var(--font-interface,13px)*34/13); }
+.setting-row button:has(.app-icon) { min-width:calc(var(--font-control,12px)*30/12); min-height:calc(var(--font-control,12px)*30/12); }
+@media(max-width:600px){
+  .toolbar .icon-button { min-width:calc(var(--font-interface,13px)*28/13); min-height:calc(var(--font-interface,13px)*32/13); }
+}

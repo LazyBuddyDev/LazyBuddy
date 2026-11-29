@@ -22,4 +22,4 @@
     star: 'M12 3l3 6 6 1-4.5 4.5 1 6.5-5.5-3-5.5 3 1-6.5L3 10l6-1z'
   };
 </script>
-<svg width={size} height={size} viewBox={name==='pin'||name==='settings'?'0 0 20 20':'0 0 24 24'} fill={name==='pin'||name==='settings'?'currentColor':filled?'#e9b308':'none'} stroke={name==='pin'||name==='settings'?'none':filled?'#e9b308':'currentColor'} stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[name] ?? paths.box}/></svg>
+<svg class="app-icon" style:--icon-size={size} width={size} height={size} viewBox={name==='pin'||name==='settings'?'0 0 20 20':'0 0 24 24'} fill={name==='pin'||name==='settings'?'currentColor':filled?'#e9b308':'none'} stroke={name==='pin'||name==='settings'?'none':filled?'#e9b308':'currentColor'} stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[name] ?? paths.box}/></svg>

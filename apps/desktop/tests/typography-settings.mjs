@@ -14,10 +14,17 @@ try{
  assert.equal(await list.locator('input[type=number]').count(),15);assert.equal(await list.getByText(/弹幕|阅读正文|新闻正文/).count(),0);
  async function size(label,value){const input=page.getByRole('spinbutton',{name:label+'字号',exact:true});await input.fill(String(value));await input.press('Tab');await page.waitForFunction(()=>!document.querySelector('.font-sizes input')?.disabled);}
  await size('底部信息栏',16);await page.waitForFunction(()=>getComputedStyle(document.querySelector('.info-bar')).fontSize==='16px');
+ const logIcon=page.getByRole('button',{name:'打开日志',exact:true}).locator('svg');
+ assert.ok(Math.abs(await logIcon.evaluate(el=>el.getBoundingClientRect().width)-19.2)<0.1,'footer icons scale with footer text');
+ await size('公共默认文字',26);
+ assert.equal(await page.locator('.toolbar').getByRole('button',{name:'设置',exact:true}).locator('svg').evaluate(el=>el.getBoundingClientRect().width),42,'toolbar icons scale with interface text');
+ await size('公共默认文字',13);
  await size('设置页面标题',28);assert.equal(await page.getByRole('heading',{name:'显示设置',exact:true}).evaluate(el=>getComputedStyle(el).fontSize),'28px');
  await size('设置项名称',18);
  await size('设置控件文字',18);
+ assert.equal(await page.getByRole('button',{name:'恢复底部信息栏默认字号',exact:true}).locator('svg').evaluate(el=>el.getBoundingClientRect().width),24,'setting icons scale with control text');
  await page.evaluate(()=>window.fixtureFailSettings=true);await size('底部信息栏',18);assert.equal(await page.getByRole('spinbutton',{name:'底部信息栏字号',exact:true}).inputValue(),'16');await page.evaluate(()=>window.fixtureFailSettings=false);
+ assert.ok(Math.abs(await page.getByRole('button',{name:'复制错误信息',exact:true}).locator('svg').evaluate(el=>el.getBoundingClientRect().width)-19.2)<0.1,'error copy icon shares the footer scale');
  await list.locator('summary').click();assert.equal(await page.getByRole('spinbutton',{name:'底部信息栏字号',exact:true}).isVisible(),false);
  await page.reload();await page.waitForSelector('[data-events-ready=true]');await settings();await page.locator('details.font-sizes summary').click();assert.equal(await page.getByRole('spinbutton',{name:'底部信息栏字号',exact:true}).inputValue(),'16');
  for(const width of [440,780])for(const dark of [false,true]){
