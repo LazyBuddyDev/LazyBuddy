@@ -19,14 +19,17 @@ try{
   await page.getByLabel('选择功能').selectOption('hongguo');
   await page.waitForFunction(()=>document.querySelector('.notice').textContent.includes('已登录'));
   assert.equal(await page.locator('.info-bar details').count(),0,'Footer must not expand');
-  assert.equal(await page.getByRole('button',{name:'Copy',exact:true}).count(),0,'Normal messages have no Copy');
+  assert.equal(await page.getByRole('button',{name:'复制错误信息',exact:true}).count(),0,'Normal messages have no Copy');
   const error='测试错误：资源不可用\n阶段：准备媒体\n错误码：fixture_failed';
   await page.evaluate(text=>{
     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.fixtureCopied=value;}}});
     window.fixtureEvents['shell-error']({payload:text});
   },error);
-  const copy=page.getByRole('button',{name:'Copy',exact:true});
+  const copy=page.getByRole('button',{name:'复制错误信息',exact:true});
   await copy.waitFor();assert.equal(await copy.getAttribute('title'),'拷贝错误信息发给开发者');
+  assert.equal(await copy.textContent(),'','copy uses an icon rather than visible text');
+  assert.equal(await copy.locator('svg').count(),1);
+  assert.equal(await page.locator('.info-bar .status-dot').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(227, 75, 75)','errors turn the left indicator red');
   const height=await page.locator('.info-bar').evaluate(e=>e.getBoundingClientRect().height);
   await copy.click();const copied=await page.evaluate(()=>window.fixtureCopied);assert.ok(copied.startsWith(error));assert.match(copied,/前端通知堆栈/);assert.match(copied,/App.svelte:\d+/);
   assert.equal(await page.locator('.info-bar').evaluate(e=>e.getBoundingClientRect().height),height);
@@ -36,15 +39,23 @@ try{
   assert.match(await page.locator('.notice').textContent(),/测试错误/,'Clipboard failure preserves original error');
   await page.context().grantPermissions(['clipboard-read','clipboard-write']);
   await page.evaluate(text=>{delete navigator.clipboard;window.fixtureEvents['shell-error']({payload:text});},error);
-  await page.getByRole('button',{name:'Copy',exact:true}).click();
+  await page.getByRole('button',{name:'复制错误信息',exact:true}).click();
   const clipboard=(await page.evaluate(()=>navigator.clipboard.readText())).replaceAll('\r\n','\n');assert.ok(clipboard.startsWith(error));assert.match(clipboard,/前端通知堆栈/);
   const output=fileURLToPath(new URL('../../../tmp/verification-error-copy/',import.meta.url));await mkdir(output,{recursive:true});
   for(const [width,dark] of [[400,false],[780,true]]){
     await page.setViewportSize({width,height:600});await page.evaluate(dark=>document.querySelector('.app-shell').classList.toggle('dark',dark),dark);
     const bounds=await page.locator('.info-bar').evaluate(e=>({height:e.getBoundingClientRect().height,overflow:e.scrollWidth>e.clientWidth}));
     assert.equal(bounds.height,32);assert.equal(bounds.overflow,false);
+    const text=await page.locator('.notice').boundingBox(),button=await page.locator('.copy-error').boundingBox();
+    assert.ok(Math.abs(button.x-text.x-text.width-8)<1,'copy follows the text area with one standard gap');
     await page.locator('.info-bar').screenshot({path:output+`${width}-${dark?'dark':'light'}.png`});
   }
+  await page.setViewportSize({width:400,height:600});
+  await page.evaluate(()=>window.fixtureEvents['shell-error']({payload:'错误：'+('长错误信息'.repeat(80))}));
+  const truncated=await page.locator('.notice').evaluate(el=>el.scrollWidth>el.clientWidth);
+  assert.equal(truncated,true,'long error text truncates');
+  const copyBounds=await page.locator('.copy-error').boundingBox(),footerBounds=await page.locator('.info-bar').boundingBox();
+  assert.ok(copyBounds.x+copyBounds.width<footerBounds.x+footerBounds.width,'copy remains inside the narrow footer');
   await page.getByLabel('选择功能').selectOption('news');
   await page.waitForSelector('.source-card');
   assert.equal(await page.getByRole('button',{name:/已复制|复制失败/}).count(),0,'Switching feature clears old copy feedback');
@@ -52,10 +63,11 @@ try{
   assert.doesNotMatch(await page.locator('.notice').textContent(),/已登录|用户样例/);
   await page.getByRole('button',{name:'刷新样例来源'}).click();
   await page.waitForFunction(()=>document.querySelector('.notice').textContent.includes('新闻请求失败'));
-  await page.getByRole('button',{name:'Copy',exact:true}).waitFor();
+  await page.getByRole('button',{name:'复制错误信息',exact:true}).waitFor();
   await page.getByLabel('选择功能').selectOption('hongguo');
   await page.waitForFunction(()=>document.querySelector('.notice').textContent.includes('已登录'));
   assert.doesNotMatch(await page.locator('.notice').textContent(),/新闻请求失败/);
-  assert.equal(await page.getByRole('button',{name:'Copy',exact:true}).count(),0,'Normal login notice clears error');
+  assert.equal(await page.getByRole('button',{name:'复制错误信息',exact:true}).count(),0,'Normal login notice clears error');
+  assert.notEqual(await page.locator('.info-bar .status-dot').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(227, 75, 75)','normal notices clear the red indicator');
   console.log('Root switch clears the other feature notice and keeps current feature errors visible.');
 }finally{await browser?.close();await server.close();await rm(scratch,{recursive:true,force:true});}

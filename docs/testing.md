@@ -31,7 +31,7 @@ cargo test --locked -p lazybuddy host::tests
 | 书页方向键、三种模式、重排锚点、有界分块、章节边界与静默 | `apps/desktop/tests/reader-paging.mjs` |
 | 内容及设置的公共行、标签、下拉框、工具栏、宽窄窗口和浅深主题 | `apps/desktop/tests/ui-consistency.mjs` |
 | 功能设置页签、全局设置隔离、局部透明度保存与静默 | `apps/desktop/tests/feature-settings.mjs` |
-| 根页面切换后的提示归属、错误专属Copy、多行剪贴板与固定底栏 | `apps/desktop/tests/feature-notices.mjs` |
+| 根页面切换后的提示归属、错误专属复制图标及贴文布局、红色错误信号灯、长文本截断、多行剪贴板与固定底栏 | `apps/desktop/tests/feature-notices.mjs` |
 | 开发/正式构建的应用更新入口 | `apps/desktop/tests/development-updates.mjs` |
 | API诊断文本与运行日志归档 | `apps/desktop/tests/host-logs.mjs <宿主EXE绝对路径> <CLI绝对路径>` |
 | 四服务完整包跨IPC异常诊断（无账号/上游） | `apps/desktop/tests/project-diagnostics.mjs <宿主EXE> <CLI> <开发包根目录> <完整Python运行时目录>` |

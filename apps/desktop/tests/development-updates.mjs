@@ -15,7 +15,7 @@ try{
    await page.evaluate(()=>window.fixtureEvents['shell-update']({payload:true}));
    assert.equal(await page.getByRole('button',{name:'重启更新',exact:true}).count(),enabled?1:0);
    const settings=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('settings',{}));assert.equal(settings.preferences.auto_update,false,'presentation never rewrites the preference');
-   assert.equal(await page.getByRole('button',{name:'打开日志',exact:true}).count(),1);await page.close();
+   assert.equal(await page.locator('.info-bar').getByRole('button',{name:'打开日志',exact:true}).count(),1);await page.close();
  }
  console.log('PASS: development hides update controls and ignores prepared notices; release retains controls; preferences and logs remain intact.');
 }finally{await browser?.close();await server.close();await rm(scratch,{recursive:true,force:true});}

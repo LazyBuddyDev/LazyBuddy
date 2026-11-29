@@ -194,6 +194,7 @@ button {
   background: var(--accent);
   flex-shrink: 0;
 }
+.status-dot.error { background: #e34b4b; }
 .toolbar-spacer {
   flex: 1;
   align-self: stretch;
@@ -446,8 +447,10 @@ li button:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.info-bar .notice { flex: 1; min-width: 0; }
-.info-bar > button { flex-shrink: 0; height: 18px; min-height: 18px; padding: 0 5px; font-size: 10px; line-height: 16px; white-space: nowrap; }
+.notice-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.info-bar .notice { min-width: 0; }
+.footer-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
+.info-bar button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 22px; height: 18px; min-height: 18px; padding: 0; }
 .footer-detail {
   display: flex;
   gap: 8px;

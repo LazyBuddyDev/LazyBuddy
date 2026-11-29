@@ -19,11 +19,11 @@
   let reader=$state<Reader>();let bilibili=$state<Bilibili>();
   let changing=$state(false);let pinSaving=false;let preferencesReadOnly=$state(false);
   let notice=$state('正在启动');let updateReady=$state(false);let appUpdates=$state(false);let appVersion=$state('');let page:HTMLElement;let sequence=0;let lastAccountPage=false;
-  let noticeError=$state(false);let copyState=$state('Copy');
+  let noticeError=$state(false);let copyState=$state('复制错误信息');
   let errorStack=$state('');let noticeSequence=0;
   const errorText=$derived((preferencesReadOnly?'设置文件无法读取，使用临时默认值。修复文件并重启后可保存。\n':'')+notice+(errorStack?'\n'+errorStack:''));
   function setNotice(text:string,error=false){
-    const ticket=++noticeSequence;notice=text;noticeError=error;copyState='Copy';errorStack='';
+    const ticket=++noticeSequence;notice=text;noticeError=error;copyState='复制错误信息';errorStack='';
     if(error){const frames=errorFrames(new Error().stack??'');errorStack=stackText(frames);
       void call<string>('frontend_error',{module:section==='content'||section==='settings'&&category==='page'?root:'host',stack:frames}).then(detail=>{if(ticket===noticeSequence&&typeof detail==='string'&&detail)errorStack=detail;}).catch(()=>{});
     }
@@ -148,5 +148,9 @@
 {:else if section==='content'&&root==='hongguo'&&!servicePlayback}<div class="list-empty">请在功能页更新红果短剧模块</div>{/if}
 {/if}
 </main>
-<footer class="info-bar" aria-live="polite"><span class="status-dot"></span><span class="notice" title={preferencesReadOnly?'设置文件保留，当前为只读模式':notice.split('\n')[0]}>{preferencesReadOnly?'设置文件保留，当前为只读模式':notice.split('\n')[0]}</span>{#if noticeError||preferencesReadOnly}<button class="copy-error" title="拷贝错误信息发给开发者" onclick={copyError}>{copyState}</button>{/if}{#if appUpdates&&updateReady}<button class="attention-anchor" aria-label="重启更新" use:attentionTarget={attentionOptions('app.update')} onclick={()=>call('apply_update').catch(error=>setNotice(String(error),true))}>重启更新<AttentionDot active={unread('app.update').length>0} label="应用更新已就绪，悬停清除提醒"/></button>{/if}<button class="log-button" onclick={()=>call('open_logs').catch(error=>setNotice(String(error),true))}>日志</button></footer>
+<footer class="info-bar" aria-live="polite">
+  <span class="status-dot" class:error={noticeError||preferencesReadOnly} role="img" aria-label={noticeError||preferencesReadOnly?'错误':'正常'}></span>
+  <span class="notice-group"><span class="notice" title={preferencesReadOnly?'设置文件保留，当前为只读模式':notice.split('\n')[0]}>{preferencesReadOnly?'设置文件保留，当前为只读模式':notice.split('\n')[0]}</span>{#if noticeError||preferencesReadOnly}<button class="copy-error" aria-label={copyState} title={copyState==='复制错误信息'?'拷贝错误信息发给开发者':copyState} onclick={copyError}><Icon name={copyState==='已复制'?'check':copyState==='复制失败'?'close':'copy'} size={12}/></button>{/if}</span>
+  <span class="footer-actions">{#if appUpdates&&updateReady}<button class="attention-anchor" aria-label="重启更新" title="重启更新" use:attentionTarget={attentionOptions('app.update')} onclick={()=>call('apply_update').catch(error=>setNotice(String(error),true))}><Icon name="refresh" size={12}/><AttentionDot active={unread('app.update').length>0} label="应用更新已就绪，悬停清除提醒"/></button>{/if}<button class="log-button" aria-label="打开日志" title="打开日志" onclick={()=>call('open_logs').catch(error=>setNotice(String(error),true))}><Icon name="log" size={12}/></button></span>
+</footer>
 </div>
