@@ -275,14 +275,17 @@ button {
 }
 .tabs {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
   gap: 5px;
   align-self: flex-start;
 }
 .tabs button {
   border: 1px solid transparent;
   position: relative;
-  font-size: 11px;
-  line-height: 17px;
+  font-size: var(--font-tabs,11px);
+  line-height: max(17px,calc(var(--font-tabs,11px)*1.5));
   min-width: 66px;
   min-height: 29px;
   padding: 5px 10px;
@@ -300,7 +303,8 @@ button {
   font-weight: 600;
 }
 .tabs button span {
-  font-size: 10px;
+  font-size: var(--font-tab_count,10px);
+  line-height: max(17px,calc(var(--font-tab_count,10px)*1.5));
   font-weight: 400;
   padding: 1px 5px;
   background: var(--hover);

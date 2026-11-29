@@ -169,6 +169,7 @@ mod tests {
         for text in [
             r#"{"font_sizes":{"footer":16}}"#,
             r#"{"font_sizes":{"settings_title":28}}"#,
+            r#"{"font_sizes":{"tabs":16,"tab_count":14}}"#,
         ] {
             let p: Preferences = serde_json::from_str(text).unwrap();
             assert!(p.valid_typography());

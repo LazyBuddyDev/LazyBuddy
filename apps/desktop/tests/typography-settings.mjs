@@ -23,7 +23,25 @@ try{
   await page.setViewportSize({width,height:720});await page.evaluate(dark=>document.querySelector('.app-shell').classList.toggle('dark',dark),dark);
   assert.equal(await page.locator('.settings-layout').evaluate(el=>el.scrollWidth>el.clientWidth),false);await page.locator('.settings-layout').screenshot({path:output+`sizes-${width}-${dark?'dark':'light'}.png`});
  }
- await page.getByRole('button',{name:'系统设置',exact:true}).click();await page.getByRole('button',{name:'导入TTF字体',exact:true}).click();
+ await page.getByRole('button',{name:'系统设置',exact:true}).click();
+ await page.getByText('页签字体大小',{exact:false}).click();assert.equal(await page.locator('details.font-sizes input').count(),2);
+ await size('页签文字',24);await size('页签计数',20);
+ await page.locator('.toolbar').getByRole('button',{name:'设置',exact:true}).click();
+ assert.equal(await page.locator('.tabs[aria-label="短剧页签"] button').first().evaluate(el=>getComputedStyle(el).fontSize),'24px');
+ await page.getByLabel('选择功能').selectOption('reader');const readerTabs=page.locator('.tabs[aria-label="小说页签"]');
+ await readerTabs.locator('button').first().waitFor();assert.equal(await readerTabs.locator('button').first().evaluate(el=>getComputedStyle(el).fontSize),'24px');
+ await readerTabs.locator('button').first().evaluate(el=>{const counter=document.createElement('span');counter.textContent='12345';counter.dataset.counterFixture='true';el.append(counter);});
+ assert.equal(await readerTabs.locator('[data-counter-fixture]').evaluate(el=>getComputedStyle(el).fontSize),'20px');
+ await page.setViewportSize({width:440,height:720});assert.equal(await readerTabs.evaluate(el=>el.scrollWidth>el.clientWidth),false,'large tabs and counters wrap without horizontal clipping');
+ assert.ok((await readerTabs.locator('button').first().boundingBox()).height>=48,'tab height grows with the font');
+ await page.screenshot({path:output+'tabs-440-large.png'});
+ await page.reload();await page.waitForSelector('[data-events-ready=true]');await settings();await page.getByRole('button',{name:'系统设置',exact:true}).click();await page.locator('details.font-sizes summary').click();
+ assert.equal(await page.getByRole('spinbutton',{name:'页签文字字号',exact:true}).inputValue(),'24');
+ assert.equal(await page.getByRole('spinbutton',{name:'页签计数字号',exact:true}).inputValue(),'20');
+ await page.getByRole('button',{name:'恢复页签文字默认字号',exact:true}).click();await page.getByRole('button',{name:'恢复页签计数默认字号',exact:true}).click();
+ assert.equal(await page.getByRole('spinbutton',{name:'页签文字字号',exact:true}).inputValue(),'11');
+ assert.equal(await page.getByRole('spinbutton',{name:'页签计数字号',exact:true}).inputValue(),'10');
+ await page.getByRole('button',{name:'导入TTF字体',exact:true}).click();
  await page.waitForFunction(()=>document.documentElement.style.fontFamily.includes('LazyBuddy_'));assert.equal(await page.getByRole('combobox',{name:'全局字体',exact:true}).inputValue(),'a'.repeat(64));
  assert.equal(await page.evaluate(()=>document.fonts.check(`16px "LazyBuddy_${'a'.repeat(64)}"`)),true);
  assert.ok((await page.locator('.info-bar').evaluate(el=>getComputedStyle(el).fontFamily)).includes('LazyBuddy_'));
