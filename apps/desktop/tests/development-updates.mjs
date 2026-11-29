@@ -12,6 +12,7 @@ try{
    await page.locator('.toolbar').getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('button',{name:'系统设置',exact:true}).click();
    assert.equal(await page.getByRole('switch',{name:'应用自动更新'}).count(),enabled?1:0);
    assert.equal(await page.getByRole('button',{name:'检查更新',exact:true}).count(),enabled?1:0);
+   assert.equal(await page.locator('.settings-layout').getByRole('button',{name:'打开日志',exact:true}).count(),0,'system settings has no duplicate log entry');
    await page.evaluate(()=>window.fixtureEvents['shell-update']({payload:true}));
    assert.equal(await page.getByRole('button',{name:'重启更新',exact:true}).count(),enabled?1:0);
    const settings=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('settings',{}));assert.equal(settings.preferences.auto_update,false,'presentation never rewrites the preference');

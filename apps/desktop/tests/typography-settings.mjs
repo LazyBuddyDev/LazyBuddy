@@ -14,8 +14,9 @@ try{
  assert.equal(await list.locator('input[type=number]').count(),15);assert.equal(await list.getByText(/弹幕|阅读正文|新闻正文/).count(),0);
  async function size(label,value){const input=page.getByRole('spinbutton',{name:label+'字号',exact:true});await input.fill(String(value));await input.press('Tab');await page.waitForFunction(()=>!document.querySelector('.font-sizes input')?.disabled);}
  await size('底部信息栏',16);await page.waitForFunction(()=>getComputedStyle(document.querySelector('.info-bar')).fontSize==='16px');
- await size('全局设置标题',28);assert.equal(await page.getByRole('heading',{name:'显示设置',exact:true}).evaluate(el=>getComputedStyle(el).fontSize),'28px');
+ await size('设置页面标题',28);assert.equal(await page.getByRole('heading',{name:'显示设置',exact:true}).evaluate(el=>getComputedStyle(el).fontSize),'28px');
  await size('设置项名称',18);
+ await size('设置控件文字',18);
  await page.evaluate(()=>window.fixtureFailSettings=true);await size('底部信息栏',18);assert.equal(await page.getByRole('spinbutton',{name:'底部信息栏字号',exact:true}).inputValue(),'16');await page.evaluate(()=>window.fixtureFailSettings=false);
  await list.locator('summary').click();assert.equal(await page.getByRole('spinbutton',{name:'底部信息栏字号',exact:true}).isVisible(),false);
  await page.reload();await page.waitForSelector('[data-events-ready=true]');await settings();await page.locator('details.font-sizes summary').click();assert.equal(await page.getByRole('spinbutton',{name:'底部信息栏字号',exact:true}).inputValue(),'16');
@@ -58,7 +59,12 @@ try{
  await page.getByRole('combobox',{name:'全局字体',exact:true}).selectOption('');await page.waitForFunction(()=>document.documentElement.style.fontFamily==='');
  await page.locator('.toolbar').getByRole('button',{name:'设置',exact:true}).click();
  await page.getByLabel('选择功能').selectOption('hongguo');await page.locator('.tabs[aria-label="短剧页签"]').getByRole('button',{name:'设置',exact:true}).click();
- assert.equal(await page.getByRole('heading',{name:'红果账号',exact:true}).evaluate(el=>getComputedStyle(el).fontSize),'20px','host title overrides do not alter feature settings titles');
+ assert.equal(await page.getByRole('heading',{name:'红果账号',exact:true}).evaluate(el=>getComputedStyle(el).fontSize),'28px','shared settings title size also applies to feature settings');
+ assert.equal(await page.locator('.feature-settings:visible .setting-row > strong').first().evaluate(el=>getComputedStyle(el).fontSize),'18px','shared setting label size also applies to feature settings');
+ for(const [root,title] of [['news','新闻设置'],['reader','阅读设置']]){
+  await page.getByLabel('选择功能').selectOption(root);assert.equal(await page.getByRole('heading',{name:title,exact:true}).evaluate(el=>getComputedStyle(el).fontSize),'28px');
+  const select=page.locator('.feature-page:visible .setting-row select').first();await select.waitFor();assert.equal(await select.evaluate(el=>getComputedStyle(el).fontSize),'18px','feature setting controls share the configured size');
+ }
  assert.equal(await page.locator('[data-testid=reader]').evaluate(el=>getComputedStyle(el).fontFamily.includes('LazyBuddy_')),false);
  await page.evaluate(()=>{const preferences=JSON.parse(localStorage.getItem('fixture.preferences'));preferences.font='b'.repeat(64);localStorage.setItem('fixture.preferences',JSON.stringify(preferences));});
  await page.reload();await page.waitForSelector('[data-events-ready=true]');await page.waitForFunction(()=>document.querySelector('.notice').textContent.includes('已保存的字体无法加载'));

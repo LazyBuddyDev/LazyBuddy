@@ -366,14 +366,23 @@ fn capture_shortcut(enabled: bool, window: tauri::WebviewWindow) -> Result<(), S
     }
 }
 #[tauri::command]
-fn open_logs() -> Result<(), String> {
-    let path = lazybuddy_host_control::logs::root().map_err(|_| "无法确定日志目录")?;
-    std::fs::create_dir_all(&path).map_err(|_| "无法创建日志目录")?;
-    std::process::Command::new("explorer.exe")
-        .arg(path)
-        .spawn()
-        .map_err(|_| "无法打开日志目录")?;
-    Ok(())
+async fn open_logs() -> Result<(), String> {
+    let directory = lazybuddy_host_control::logs::root().map_err(|_| "无法确定日志文件位置")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = current_log_file(&directory).map_err(|_| "无法读取或创建日志文件")?;
+        open::that_detached(path).map_err(|_| "无法使用默认程序打开日志文件".to_owned())
+    })
+    .await
+    .map_err(|_| "打开日志文件失败")?
+}
+fn current_log_file(directory: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    std::fs::create_dir_all(directory)?;
+    let path = directory.join("LB.log");
+    std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(&path)?;
+    Ok(path)
 }
 #[tauri::command]
 fn resize(width: u32, height: u32, window: tauri::WebviewWindow) -> Result<(), String> {
@@ -506,6 +515,25 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn log_open_target_is_a_file_and_keeps_existing_log_bytes() {
+        let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../tmp")
+            .join(format!("qa-log-target-{}", std::process::id()));
+        std::fs::create_dir_all(directory.parent().unwrap()).unwrap();
+        std::fs::create_dir(&directory).unwrap();
+        let path = directory.join("LB.log");
+        std::fs::write(&path, b"existing diagnostic\n").unwrap();
+        assert_eq!(current_log_file(&directory).unwrap(), path);
+        assert_eq!(std::fs::read(&path).unwrap(), b"existing diagnostic\n");
+        std::fs::remove_file(&path).unwrap();
+        assert!(current_log_file(&directory).unwrap().is_file());
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert!(current_log_file(&directory).is_err());
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::remove_dir(&directory).unwrap();
+    }
     #[test]
     fn render_diagnostic_is_bounded_and_does_not_accept_extra_fields() {
         let valid = serde_json::json!({"docked":true,"visible":true,"viewport":[40,40],"button":[38,38],"icon":[28,28],"delay_ms":16});
