@@ -1199,3 +1199,6 @@ button .app-icon { width:calc(var(--icon-size)*var(--button-icon-unit,1px)); hei
 @media(max-width:600px){
   .toolbar .icon-button { min-width:calc(var(--font-interface,13px)*28/13); min-height:calc(var(--font-interface,13px)*32/13); }
 }
+
+.video-stage:fullscreen { width: 100vw; height: 100vh; min-height: 0; flex: none; aspect-ratio: auto; background: #000; }
+.video-stage::backdrop { background: #000; }

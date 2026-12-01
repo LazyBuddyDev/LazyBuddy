@@ -10,6 +10,8 @@
     chevron: 'M8 10l4 4 4-4', refresh: 'M20 7v5h-5 M4 17v-5h5 M6 7a7 7 0 0 1 12-1l2 6 M4 12l2 6a7 7 0 0 0 12-1',
     play: 'M8 5l11 7-11 7z', pause: 'M8 5v14 M16 5v14',
     next: 'M5 5l10 7-10 7z M19 5v14', previous: 'M19 5L9 12l10 7z M5 5v14',
+    fullscreen: 'M9 3H3v6 M15 3h6v6 M3 15v6h6 M21 15v6h-6',
+    fullscreenExit: 'M3 9h6V3 M21 9h-6V3 M9 21v-6H3 M15 21v-6h6',
     volume: 'M4 9h4l5-5v16l-5-5H4z M17 8a6 6 0 0 1 0 8',
     mute: 'M4 9h4l5-5v16l-5-5H4z M17 9l5 6 M22 9l-5 6',
     moon: 'M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z',

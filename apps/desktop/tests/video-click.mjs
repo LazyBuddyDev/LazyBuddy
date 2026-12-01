@@ -1,3 +1,4 @@
+import {checkFullscreen} from './fullscreen-check.mjs';
 // Headless playback controls with a local fixture; no account or upstream requests.
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
@@ -22,6 +23,7 @@ try{
   await page.getByRole('button',{name:'播放春日',exact:true}).click();
   const video=page.locator('video');
   await page.waitForFunction(()=>{const v=document.querySelector('video');return v&&!v.paused&&v.currentTime>0;});
+  await checkFullscreen(page,()=>page.evaluate(()=>window.hongguoCalls.filter(c=>c.method==='playback.open').length));
   const spinner=page.locator('.media-spinner');
   assert.equal(await spinner.count(),0);
   await video.dispatchEvent('waiting');

@@ -1,3 +1,4 @@
+import {checkFullscreen} from './fullscreen-check.mjs';
 import assert from 'node:assert/strict';import {createServer} from 'vite';import {chromium} from 'playwright-core';import {mkdir,mkdtemp,rm} from 'node:fs/promises';import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url)),profiles=fileURLToPath(new URL('../../../tmp/profiles/',import.meta.url));await mkdir(profiles,{recursive:true});const scratch=await mkdtemp(profiles+'bilibili-');process.env.TEMP=scratch;process.env.TMP=scratch;
 const server=await createServer({root,server:{host:'127.0.0.1',port:0}});let browser;
@@ -9,14 +10,18 @@ try{
   await page.getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('heading',{name:'B站账号',exact:true}).waitFor();await page.getByRole('button',{name:'搜索',exact:true}).click();await page.getByRole('heading',{name:'search 保留搜索',exact:true}).waitFor();assert.equal(await page.getByLabel('搜索B站视频').inputValue(),'保留搜索');
   await page.getByRole('button',{name:'动态',exact:true}).click();await page.getByRole('heading',{name:'following 1',exact:true}).waitFor();await page.getByTitle('下一页',{exact:true}).click();await page.getByRole('heading',{name:'following 2',exact:true}).waitFor();
   await page.getByTitle('播放following 2',{exact:true}).click();await page.getByLabel('选集',{exact:true}).waitFor();await page.getByRole('button',{name:'暂停',exact:true}).waitFor();
+  await checkFullscreen(page,()=>page.evaluate(()=>fixture.calls.filter(c=>c.method==='playback.open').length));
   await page.locator('video').focus();await page.keyboard.press('ArrowRight');assert.equal(await page.locator('video').evaluate(v=>v.currentTime),5);await page.keyboard.press('ArrowLeft');assert.equal(await page.locator('video').evaluate(v=>v.currentTime),0);
+  await page.getByRole('button',{name:'全屏',exact:true}).click();
   await page.getByLabel('播放倍速',{exact:true}).selectOption('1.5');await page.getByRole('button',{name:'静音',exact:true}).click();await page.getByRole('button',{name:'下一集',exact:true}).click();await page.getByRole('button',{name:'暂停',exact:true}).waitFor();assert.equal(await page.getByLabel('选集',{exact:true}).inputValue(),'1');assert.equal(await page.getByLabel('播放倍速',{exact:true}).inputValue(),'1.5');assert.equal(await page.locator('video').evaluate(v=>v.muted),true);
+  assert.equal(await page.evaluate(()=>document.fullscreenElement?.classList.contains('video-stage')),true,'changing episode retains fullscreen');
+  await page.getByRole('button',{name:'退出全屏',exact:true}).click();
   const seek=page.getByRole('slider',{name:'播放进度',exact:true});
   await seek.evaluate(el=>{el.value='42';el.dispatchEvent(new Event('input',{bubbles:true}));});
   assert.equal(await page.locator('video').evaluate(v=>v.currentTime),0,'dragging only previews');
   await seek.evaluate(el=>el.dispatchEvent(new Event('change',{bubbles:true})));
   assert.equal(await page.locator('video').evaluate(v=>v.currentTime),42,'release commits seek');
-  assert.deepEqual(await page.locator('.video-controls > button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['上一集','暂停','下一集']);
+  assert.deepEqual(await page.locator('.video-controls > button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['上一集','暂停','下一集','全屏']);
   const back=await page.getByRole('button',{name:'返回列表',exact:true}).boundingBox(),progress=await seek.boundingBox();assert.ok(back.y<progress.y,'return belongs to top overlay');
   const captures=fileURLToPath(new URL('../../../tmp/verification-media-controls/',import.meta.url));await mkdir(captures,{recursive:true});
   for(const width of [780,400])for(const dark of [false,true]){
@@ -32,8 +37,10 @@ try{
   assert.equal(await page.evaluate(()=>fixture.calls.filter(c=>c.method==='playback.open').length),beforeError,'failure never retries automatically');
   await retry.click();await page.getByRole('button',{name:'暂停',exact:true}).waitFor();
   assert.equal(await page.locator('video').evaluate(v=>v.currentTime),42,'manual retry keeps position');
-  await page.evaluate(()=>fixture.visibility(false));const quiet=await count();await page.waitForTimeout(500);assert.equal(await count(),quiet);assert.equal(await page.locator('video').getAttribute('src'),null);await page.evaluate(()=>fixture.visibility(true));await page.waitForTimeout(150);assert.equal(await page.locator('video').evaluate(v=>v.paused),true);assert.equal(await count(),quiet);
-  await page.getByRole('button',{name:'返回列表',exact:true}).click();await page.getByRole('button',{name:'搜索',exact:true}).click();await page.evaluate(()=>fixture.delay=350);await page.getByLabel('搜索B站视频').fill('迟到结果');await page.getByTitle('搜索视频',{exact:true}).click();await page.waitForTimeout(60);await page.evaluate(()=>fixture.visibility(false));await page.waitForTimeout(450);await page.evaluate(()=>{fixture.delay=0;return fixture.visibility(true)});assert.equal(await page.getByRole('heading',{name:'search 迟到结果',exact:true}).count(),0);await page.getByRole('heading',{name:'search 保留搜索',exact:true}).waitFor();
+  await page.getByRole('button',{name:'全屏',exact:true}).click();
+  await page.evaluate(()=>fixture.visibility(false));await page.waitForFunction(()=>!document.fullscreenElement);const quiet=await count();await page.waitForTimeout(500);assert.equal(await count(),quiet);assert.equal(await page.locator('video').getAttribute('src'),null);await page.evaluate(()=>fixture.visibility(true));await page.waitForTimeout(150);assert.equal(await page.locator('video').evaluate(v=>v.paused),true);assert.equal(await count(),quiet);
+  await page.getByRole('button',{name:'全屏',exact:true}).click();
+  await page.getByRole('button',{name:'返回列表',exact:true}).click();await page.waitForFunction(()=>!document.fullscreenElement);await page.getByRole('button',{name:'搜索',exact:true}).click();await page.evaluate(()=>fixture.delay=350);await page.getByLabel('搜索B站视频').fill('迟到结果');await page.getByTitle('搜索视频',{exact:true}).click();await page.waitForTimeout(60);await page.evaluate(()=>fixture.visibility(false));await page.waitForTimeout(450);await page.evaluate(()=>{fixture.delay=0;return fixture.visibility(true)});assert.equal(await page.getByRole('heading',{name:'search 迟到结果',exact:true}).count(),0);await page.getByRole('heading',{name:'search 保留搜索',exact:true}).waitFor();
   await page.getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('button',{name:'退出登录',exact:true}).click();await page.getByRole('button',{name:'登录',exact:true}).click();await page.getByRole('dialog',{name:'扫码登录B站'}).waitFor();await page.getByRole('dialog').getByRole('button',{name:'取消',exact:true}).focus();await page.evaluate(()=>document.querySelector('button[title=登录]').focus());assert.equal(await page.evaluate(()=>!!document.activeElement?.closest('dialog')),true);await page.keyboard.press('Escape');await page.getByRole('dialog',{name:'扫码登录B站'}).waitFor({state:'detached'});const cancelled=await count();await page.waitForTimeout(2200);assert.equal(await count(),cancelled,'cancelled QR never polls');
   const anonymous=await browser.newPage({viewport:{width:400,height:600}});
   await anonymous.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/bilibili-fixture.html?signedOut`);

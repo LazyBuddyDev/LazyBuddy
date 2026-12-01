@@ -71,3 +71,5 @@ host 驱动安装外部新闻包，预置新鲜合成新闻缓存，验证 API�
 `node apps/desktop/tests/hongguo-prefetch.mjs`使用本地真实媒体与固定600ms模拟准备延迟，对比普通打开和预加载接用时真实EOS到下一集首帧的耗时，检查单次预加载、最终断点只提交一次、隐藏零派发及恢复不自播。该入口也用样例弹幕检查默认关闭、大小窗口固定像素速度、同轨多条及间距、暂停、显隐、跳转和换集。弹幕按视频时间以80 CSS像素/秒滚动，四轨按实际文字宽度加16像素间距接入后续弹幕；入口全满时跳过该条。连播计时保存在`tmp/verification-hongguo-prefetch/timings.json`，来源和权限边界由独立服务测试维护。
 
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/verify/test-build-entry.ps1`使用与BAT相同的Windows PowerShell5.1，验证正常退出边界，并以原生UTF-8 JSON复现CP936解码失败及构建入口编码修复；无需真实账号或媒体请求。
+
+播放器全屏单元测试为 `node --experimental-strip-types --test apps/desktop/tests/media-fullscreen.test.ts`；两类播放器的全屏、Esc、换集和离页场景纳入上述媒体样例。原生窗口验收用 `node apps/desktop/tests/fullscreen-host.mjs <宿主EXE绝对路径>`，使用本地界面夹具、独立数据及凭据作用域，覆盖显示器尺寸、Esc、窗口恢复与隐藏退出，不访问真实账号；报告和截图在 `tmp/verification-fullscreen/`，临时配置位于 `tmp/profiles/`，结束正常退出并回收。夹具媒体不代替真实音画及任务栏视觉验收。

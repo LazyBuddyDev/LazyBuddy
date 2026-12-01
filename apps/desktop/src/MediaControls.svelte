@@ -1,15 +1,25 @@
 <script lang="ts">
-  import type {Snippet} from 'svelte';
+  import {onMount, type Snippet} from 'svelte';
+  import {mediaFullscreen} from './media-fullscreen';
   import Icon from './Icon.svelte';
   import MediaVolume from './MediaVolume.svelte';
   import {formatTime} from './lifecycle';
-  let {title,playing,loading,showLoader,failed,position,duration,seeking=$bindable(null),seekable,previousDisabled,nextDisabled,onback,ontoggle,onprevious,onnext,onseek,volume,muted,onvolume,onmute,menus,headerActions,timeActions}: {
+  let {fullscreenEnabled,onfullscreenerror,title,playing,loading,showLoader,failed,position,duration,seeking=$bindable(null),seekable,previousDisabled,nextDisabled,onback,ontoggle,onprevious,onnext,onseek,volume,muted,onvolume,onmute,menus,headerActions,timeActions}: {
+    fullscreenEnabled:boolean;onfullscreenerror:(message:string)=>void;
     title:string;playing:boolean;loading:boolean;showLoader:boolean;failed:boolean;position:number;duration:number;seeking?:number|null;seekable:boolean;
     previousDisabled:boolean;nextDisabled:boolean;onback:()=>void;ontoggle:()=>void;onprevious:()=>void;onnext:()=>void;onseek:()=>void;
     volume:number;muted:boolean;onvolume:(value:number)=>void;onmute:()=>void;menus?:Snippet;headerActions?:Snippet;timeActions?:Snippet;
   }=$props();
+  let top:HTMLDivElement;
+  let fullscreen=$state(false);
+  let controller=$state<ReturnType<typeof mediaFullscreen>>();
+  onMount(()=>{
+    controller=mediaFullscreen(top.closest<HTMLElement>('.video-stage')!,value=>fullscreen=value,message=>onfullscreenerror(message));
+    return ()=>controller?.destroy();
+  });
+  $effect(()=>controller?.setEnabled(fullscreenEnabled));
 </script>
-<div class="video-top">
+<div class="video-top" bind:this={top}>
   <button class="video-back" aria-label="返回列表" title="返回列表" onclick={onback}><Icon name="arrow" size={17}/></button>
   <span class="video-title" title={title}>{title}</span>
   {#if headerActions}{@render headerActions()}{/if}
@@ -30,6 +40,7 @@
     <span class="control-spacer"></span>
     {#if menus}{@render menus()}{/if}
     <MediaVolume {volume} {muted} {onmute} {onvolume}/>
+    <button aria-label={fullscreen?'退出全屏':'全屏'} title={fullscreen?'退出全屏 (Esc)':'全屏'} aria-pressed={fullscreen} disabled={!fullscreenEnabled} onclick={()=>controller?.toggle()}><Icon name={fullscreen?'fullscreenExit':'fullscreen'}/></button>
   </div>
 </div>
 
