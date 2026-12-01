@@ -1,10 +1,10 @@
 {
   "schema": 1,
   "target": "windows-x86_64",
-  "version": "1.0.16",
-  "build": "6c87cdbc47002b62c4c451793461a3c3c3098a574e43cef5fd8fae36bc0a57d4",
-  "url": "https://github.com/LazyBuddyDev/LazyBuddy/releases/download/v1.0.16/LazyBuddy-windows-x86_64.zip",
-  "bytes": 6143589,
-  "sha256": "221517dfa3e21c723863343fa64bbed07815b97363ce5c8ecdea73bc9a41fc62",
-  "host_sha256": "a146e9afadf2cec9b76d330c94ca180a9988b6f7b5ced45f2cb2d04dc5663d88"
+  "version": "1.0.17",
+  "build": "b9ec7dbbf6a84535a3a92bdc4ea8eb37a945c4e582ad354d39d954a2be9a06b2",
+  "url": "https://github.com/LazyBuddyDev/LazyBuddy/releases/download/v1.0.17/LazyBuddy-windows-x86_64.zip",
+  "bytes": 6144037,
+  "sha256": "f807c9b89765c9bbfc43c88b45862a6a3c3c6b95d3ccc336b372273667d35404",
+  "host_sha256": "59cf31df3e99f5d79d7942846ef66626a7d209057f6ac0f79dbc2dcd272e96dd"
 }
