@@ -268,9 +268,18 @@ fn window_action(action: &str, window: tauri::WebviewWindow) -> Result<(), Strin
     );
     match action {
         "hide" | "close" | "minimize" => {
+            // Restore fullscreen placement before hiding; Tao otherwise restores it as visible.
+            if window.is_fullscreen().unwrap_or(false) {
+                window.set_fullscreen(false).map_err(|_| "exit fullscreen failed")?;
+            }
             visibility(&window, false);
+            if action != "minimize" {
+                window.hide().map_err(|_| "hide failed")?;
+            } else {
+                window.minimize().map_err(|_| "minimize failed")?;
+            }
             let hwnd = window.hwnd().map_err(|_| "window unavailable")?;
-            // Pair with native no-focus show; Tao still considers the initial window hidden.
+            // Preserve the native no-focus minimize/restore behavior.
             unsafe {
                 use windows_sys::Win32::UI::WindowsAndMessaging::{
                     SW_HIDE, SW_MINIMIZE, ShowWindow,
@@ -497,6 +506,13 @@ fn main() {
             }
             if let tauri::WindowEvent::Resized(_) = event {
                 if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
+                    // Native no-focus show bypasses Tao's cache; fullscreen reapplies that style.
+                    if webview.is_fullscreen().unwrap_or(false)
+                        && !webview.is_visible().unwrap_or(false)
+                    {
+                        let _ = webview.show();
+                        let _ = show_without_focus(&webview);
+                    }
                     if dock::is_docked(&webview) {
                         let _ = dock::shape(&webview);
                     }
