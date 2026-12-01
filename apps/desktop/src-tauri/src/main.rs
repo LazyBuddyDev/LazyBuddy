@@ -270,7 +270,9 @@ fn window_action(action: &str, window: tauri::WebviewWindow) -> Result<(), Strin
         "hide" | "close" | "minimize" => {
             // Restore fullscreen placement before hiding; Tao otherwise restores it as visible.
             if window.is_fullscreen().unwrap_or(false) {
-                window.set_fullscreen(false).map_err(|_| "exit fullscreen failed")?;
+                window
+                    .set_fullscreen(false)
+                    .map_err(|_| "exit fullscreen failed")?;
             }
             visibility(&window, false);
             if action != "minimize" {
