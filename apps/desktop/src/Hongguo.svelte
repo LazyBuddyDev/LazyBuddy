@@ -7,7 +7,7 @@
   import Switch from './Switch.svelte';import MediaControls from './MediaControls.svelte';
   import {formatTime} from './lifecycle';
   import {danmakuTimeline,DANMAKU_SPEED,type Danmaku} from './hongguo';
-  import {coverPixels,watchedLabel,filterFavorites,loginPending,adjacent,message,qualityLabels,favoriteValue,playbackDetails,playerPreferences,progressRefresh,newerProgress,type CoverData,type Account,type Item,type Playback,type ProgressRefresh,type WatchProgress} from './hongguo';
+  import {coverPixels,watchedLabel,filterFavorites,loginPending,adjacent,message,qualityLabels,pendingFavorites,type FavoriteChange,playbackDetails,playerPreferences,progressRefresh,newerProgress,type CoverData,type Account,type Item,type Playback,type ProgressRefresh,type WatchProgress} from './hongguo';
   let {fontSizes={},saveFontSizes=async()=>false,fontsReadOnly=false,active,showing,accountOnly,generation=0,fontVersion=0,notice,settingsChange}: {fontSizes?:Record<string,number>;saveFontSizes?:(value:Record<string,number>)=>Promise<boolean>;fontsReadOnly?:boolean;active:boolean;showing:boolean;accountOnly:boolean;generation?:number;fontVersion?:number;notice:(text:string,error?:boolean)=>void;settingsChange:(settings:boolean)=>void}=$props();
   function savedPlayer(){try{return playerPreferences(JSON.parse(localStorage.getItem('lazybuddy.hongguo.player')??'null'));}catch{return playerPreferences(null);}}
   const saved=savedPlayer();let defaultFavorites=$state(saved.favorites);
@@ -21,9 +21,10 @@
   let favoritesQuery=$state('');let favoritesRevision=$state(0);
   let query=$state('');let searched=$state(false);let page=1;
   let items=$state<Item[]>([]);let favorites=$state<Item[]>([]);let hasMore=$state(false);let busy=$state(false);
-  let favoriteRemovals=$state<string[]>([]);
-  let removingFavorite:string|undefined;
-  let visibleFavorites=$derived(filterFavorites(favorites,favoritesQuery).filter(item=>!favoriteRemovals.includes(item.id)));
+  let favoriteChanges=$state<FavoriteChange[]>([]);
+  let sendingFavorite:typeof favoriteChanges[number]|undefined;
+  let optimisticFavorites=$derived(pendingFavorites(favorites,favoriteChanges));
+  let visibleFavorites=$derived(filterFavorites(optimisticFavorites,favoritesQuery));
   let visibleItems=$derived(tab==='search'?items:visibleFavorites);
   let selected=$state<Item>();let episode=$state(1);let episodes=$state<number[]>([]);let quality=$state('720p');let qualities=$state<string[]>([]);
   let source=$state<string>();let lease:number|undefined;let video=$state<HTMLVideoElement>(undefined!);
@@ -75,10 +76,10 @@
     return data;
   }
   let favoritesReady=$state(false);let favoritesPending=$state(false);
+  let syncingProgress=false;
   let syncAfterFavorites:ProgressRefresh|undefined;
-  let favoriteChange=$state<{id:string;value:boolean}|null>(null);
-  function isFavorite(id:string|undefined){return !!id&&!favoriteRemovals.includes(id)&&favoriteValue(favorites,favoriteChange,id);}
-  function favoriteDisabled(id:string){return favoriteChange?.id===id||favoriteRemovals.includes(id)||(!isFavorite(id)&&(account.operation==='pending'||favoritesPending||favoriteRemovals.length>0));}
+  function isFavorite(id:string|undefined){return !!id&&optimisticFavorites.some(item=>item.id===id);}
+  function favoriteDisabled(id:string){return favoriteChanges.some(change=>change.item.id===id);}
   let requestedQuality=$state(saved.quality);
   $effect(()=>{localStorage.setItem('lazybuddy.hongguo.player',JSON.stringify({volume,mute:muted,muteChosen,speed,quality:requestedQuality,favorites:defaultFavorites}));});
   let direct=$state(localStorage.getItem('lazybuddy.hongguo.direct')!=='false');
@@ -151,9 +152,8 @@
     syncAfterFavorites=undefined;clearResumeUpdate();
     if(contentLive){contentLive=false;awaySince=performance.now();}
     const wasLive=live;resetBoost();live=false;epoch++;playRequest++;clearTimeout(timer);timer=undefined;
-    if(favoritesPending){favoritesReady=false;favoritesPending=false;favoriteChange=null;}
-    if(removingFavorite)favoritesReady=false;
-    clearFavoriteRemovals();
+    if(favoritesPending){favoritesReady=false;favoritesPending=false;}
+    clearFavoriteChanges();
     if(video&&video.readyState>0)position=video.currentTime;
     if(video)video.pause();stopFrames();playing=false;
     if(wasLive&&source){try{await checkpoint(true);}catch(error){warn(error);}}
@@ -213,7 +213,7 @@
   onDestroy(()=>{void suspend(false);});
   function acceptAccount(data:Account){
     account={...account,...data};
-    if(data.state!=='signed_in')clearFavoriteRemovals();
+    if(data.state!=='signed_in')clearFavoriteChanges();
     if(data.operation_method==='progress.sync'&&data.operation!=='pending'){
       if(data.history){
         const target=handoffTarget;handoffTarget=undefined;
@@ -242,16 +242,19 @@
       }
     }
     if(data.favorites_error)notice(message(data.favorites_error),true);
-    if(removingFavorite&&data.operation_method==='favorites.set'&&data.operation!=='pending'){
-      if(!data.favorites_error)favorites=favorites.filter(item=>item.id!==removingFavorite);
-      finishFavoriteRemoval();
+    if(sendingFavorite&&data.operation_method==='favorites.set'&&data.operation!=='pending'){
+      if(!data.favorites_error){
+        const change=sendingFavorite;
+        favorites=favorites.filter(item=>item.id!==change.item.id);
+        if(change.value)favorites=[...favorites,change.item];
+      }
+      finishFavoriteChange();
     }
     if(favoritesPending&&data.operation!=='pending'){
       if(!data.favorites_error&&data.favorites){favorites=data.favorites;favoritesReady=true;favoritesRevision++;}
       favoritesPending=false;
-      favoriteChange=null;
     }
-    void sendFavoriteRemoval();
+    void sendFavoriteChange();
   }
   function clearResumeUpdate(){handoffTarget=undefined;resumeUpdate=undefined;}
   $effect(()=>{if(seeking!==null)clearResumeUpdate();});
@@ -275,9 +278,11 @@
     if(!favoritesReady)await readFavorites(refresh);else if(refresh)await syncProgress(refresh);
   }
   async function syncProgress(refresh:ProgressRefresh,session?:number){
+    if(favoriteChanges.length||favoritesPending||syncingProgress||account.operation==='pending'){syncAfterFavorites=refresh;return;}
     const ticket=epoch;
     const series=refresh==='handoff'&&account.progress_choice?handoffTarget?.series:undefined;
     const args=account.progress_handoff?{automatic:true,handoff:refresh==='handoff',...(session===undefined?{}:{session}),...(series===undefined?{}:{series})}:{};
+    syncingProgress=true;
     try{
       const data=await raw<Account>('progress.sync',args);if(!valid(ticket))return;
       syncStarted=true;acceptAccount({...data,operation_method:'progress.sync'});if(data.operation==='pending')poll(ticket);
@@ -285,7 +290,7 @@
       if(!valid(ticket))return;
       clearResumeUpdate();
       if(!/account_busy|player_busy|stale_|inactive_/.test(String(error)))reportSyncFailure();
-    }
+    }finally{syncingProgress=false;if(valid(ticket))void sendFavoriteChange();}
   }
   function poll(ticket:number){
     clearTimeout(timer);
@@ -293,16 +298,16 @@
       if(!valid(ticket))return;
       try{
         const previous=account.state;const data=await raw<Account>('account.status');if(!valid(ticket))return;acceptAccount(data);
-        if(syncAfterFavorites&&!favoritesPending&&data.operation!=='pending'){const refresh=syncAfterFavorites;syncAfterFavorites=undefined;await syncProgress(refresh);return;}
+        if(syncAfterFavorites&&!favoritesPending&&!favoriteChanges.length&&data.operation!=='pending'){const refresh=syncAfterFavorites;syncAfterFavorites=undefined;await syncProgress(refresh);return;}
         if(previous!=='signed_in'&&data.state==='signed_in'){await signedIn(ticket,'initial');return;}
         if(loginPending(data.state)||data.operation==='pending')poll(ticket);
         else if(data.error)notice(message(data.error),true);
       }catch(error){
         if(!valid(ticket))return;
-        if(removingFavorite){
-          finishFavoriteRemoval();
+        if(sendingFavorite){
+          finishFavoriteChange();
           account={...account,operation:null};
-          void sendFavoriteRemoval();
+          void sendFavoriteChange();
         }
         warn(error);
       }
@@ -310,7 +315,7 @@
   }
   async function login(){
     if(!active||!live||busy)return;signedOut=false;busy=true;const ticket=epoch;favorites=[];favoritesReady=false;favoritesPending=false;items=[];history={};coverCache.clear();coverEpoch++;
-    clearFavoriteRemovals();
+    clearFavoriteChanges();
     resetProgressRefresh();
     try{const data=await raw<Account>('account.login');if(!valid(ticket))return;account=data;notice('请使用红果短剧 App 扫码；登录信息安全保存在本机');poll(ticket);}
     catch(error){if(valid(ticket))warn(error);}finally{if(valid(ticket))busy=false;}
@@ -321,7 +326,7 @@
   }
   async function logout(){
     clearTimeout(timer);detach();lease=undefined;mode='list';favorites=[];favoritesReady=false;favoritesPending=false;items=[];history={};coverCache.clear();coverEpoch++;
-    clearFavoriteRemovals();
+    clearFavoriteChanges();
     resetProgressRefresh();
     const ticket=epoch;
     try{const data=await raw<Account>('account.logout');if(valid(ticket)){signedOut=data.state==='idle'&&!data.error;account=data;notice('已退出账号并删除其保存凭据');}}catch(error){if(valid(ticket))warn(error);}
@@ -333,48 +338,44 @@
     }catch(error){if(valid(ticket))warn(error);}finally{if(valid(ticket))busy=false;}
   }
   async function readFavorites(refresh?:ProgressRefresh){
-    if(favoritesPending||favoriteRemovals.length)return;favoritesPending=true;syncAfterFavorites=refresh;
+    if(favoritesPending||syncingProgress||favoriteChanges.length)return;favoritesPending=true;syncAfterFavorites=refresh;
     const ticket=epoch;
     try{const data=await raw<Account>('favorites.read');if(!valid(ticket))return;acceptAccount(data);if(data.operation==='pending'){poll(ticket);return;}}
     catch(error){if(!valid(ticket))return;favoritesPending=false;warn(error);}
     if(valid(ticket)&&syncAfterFavorites){const next=syncAfterFavorites;syncAfterFavorites=undefined;await syncProgress(next);}
-    else void sendFavoriteRemoval();
+    else void sendFavoriteChange();
   }
   async function chooseTab(value:'search'|'favorites'){tab=value;if(accountOnly){settingsChange(false);return;}if(value==='favorites'&&account.state==='signed_in'&&!favoritesReady)await readFavorites();}
-  function clearFavoriteRemovals(){removingFavorite=undefined;favoriteRemovals=[];}
-  function finishFavoriteRemoval(){
-    favoriteRemovals=favoriteRemovals.filter(id=>id!==removingFavorite);
-    removingFavorite=undefined;
+  function clearFavoriteChanges(){if(sendingFavorite)favoritesReady=false;sendingFavorite=undefined;favoriteChanges=[];}
+  function finishFavoriteChange(){
+    favoriteChanges=favoriteChanges.filter(change=>change!==sendingFavorite);
+    sendingFavorite=undefined;
   }
-  async function sendFavoriteRemoval(){
-    const ticket=epoch,id=favoriteRemovals[0];
-    if(!id||removingFavorite||!valid(ticket)||accountOnly||account.state!=='signed_in'
-      ||favoritesPending||syncAfterFavorites||account.operation==='pending')return;
-    removingFavorite=id;
+  async function sendFavoriteChange(){
+    const ticket=epoch,change=favoriteChanges[0];
+    if(sendingFavorite||!valid(ticket)||accountOnly||account.state!=='signed_in'
+      ||favoritesPending||syncingProgress||account.operation==='pending')return;
+    if(!change){
+      if(syncAfterFavorites){const refresh=syncAfterFavorites;syncAfterFavorites=undefined;await syncProgress(refresh);}
+      return;
+    }
+    sendingFavorite=change;
     try{
-      const data=await raw<Account>('favorites.set',{series:id,favorite:false});
-      if(!valid(ticket)||removingFavorite!==id)return;
+      const data=await raw<Account>('favorites.set',{series:change.item.id,favorite:change.value});
+      if(!valid(ticket)||sendingFavorite!==change)return;
       acceptAccount({...data,operation_method:'favorites.set'});
       if(data.operation==='pending')poll(ticket);
     }catch(error){
-      if(!valid(ticket)||removingFavorite!==id)return;
-      if(String(error)==='account_busy'){removingFavorite=undefined;poll(ticket);return;}
-      finishFavoriteRemoval();warn(error);
-      void sendFavoriteRemoval();
+      if(!valid(ticket)||sendingFavorite!==change)return;
+      if((error instanceof Error?error.message:String(error))==='account_busy'){sendingFavorite=undefined;poll(ticket);return;}
+      finishFavoriteChange();warn(error);
+      void sendFavoriteChange();
     }
   }
-  async function favorite(item:Item){
-    if(!valid(epoch))return;
-    if(favoriteChange?.id===item.id||favoriteRemovals.includes(item.id))return;
-    if(isFavorite(item.id)){
-      favoriteRemovals=[...favoriteRemovals,item.id];
-      void sendFavoriteRemoval();return;
-    }
-    if(favoriteRemovals.length)return;
-    if(account.operation==='pending'||favoriteChange)return;const ticket=epoch;favoritesPending=true;
-    favoriteChange={id:item.id,value:true};
-    try{const data=await raw<Account>('favorites.set',{series:item.id,favorite:true});if(!valid(ticket))return;acceptAccount(data);if(data.operation==='pending')poll(ticket);}
-    catch(error){if(valid(ticket)){favoritesPending=false;favoriteChange=null;warn(error);void sendFavoriteRemoval();}}
+  function favorite(item:Item){
+    if(!valid(epoch)||account.state!=='signed_in'||favoriteDisabled(item.id))return;
+    favoriteChanges=[...favoriteChanges,{item,value:!isFavorite(item.id)}];
+    void sendFavoriteChange();
   }
   async function open(item:Item){clearResumeUpdate();if(selected?.id!==item.id)episodes=[];selected=item;episode=history[item.id]?.episode??1;position=history[item.id]?.time??0;watched=position;duration=0;mode='player';await tick();await load(true);}
   async function load(autoplay:boolean,startAt=position){
@@ -490,7 +491,7 @@
       {/if}
       <MediaControls fullscreenEnabled={active&&showing&&!accountOnly} onfullscreenerror={message=>notice(message,true)} title={playerTitle} {playing} loading={playerLoading} {showLoader} failed={playbackError} {position} {duration} bind:seeking seekable={!!source} previousDisabled={adjacent(episodes,episode,-1)===undefined} nextDisabled={adjacent(episodes,episode,1)===undefined} onback={leavePlayer} ontoggle={toggle} onprevious={()=>{const value=adjacent(episodes,episode,-1);if(value!==undefined)void changeEpisode(value);}} onnext={()=>{const value=adjacent(episodes,episode,1);if(value!==undefined)void changeEpisode(value);}} onseek={commitSeek} {volume} {muted} onmute={()=>{muteChosen=true;muted=!muted;}} onvolume={setVolume}>
         {#snippet headerActions()}
-          <button class="video-favorite" aria-label={isFavorite(selected?.id)?'取消收藏':'收藏'} title={isFavorite(selected?.id)?'取消收藏':'收藏'} onclick={()=>selected&&favorite(selected)} disabled={account.operation==='pending'}><Icon name="star" filled={isFavorite(selected?.id)}/></button>
+          <button class="video-favorite" aria-label={isFavorite(selected?.id)?'取消收藏':'收藏'} title={isFavorite(selected?.id)?'取消收藏':'收藏'} onclick={()=>selected&&favorite(selected)} disabled={!selected||favoriteDisabled(selected.id)}><Icon name="star" filled={isFavorite(selected?.id)}/></button>
         {/snippet}
         {#snippet timeActions()}<Switch label="弹幕" thumbText="弹" checked={danmakuEnabled} disabled={danmakuSession===undefined} onchange={toggleDanmaku}/>{/snippet}
         {#snippet menus()}
@@ -502,7 +503,7 @@
     </div></section>
   {:else}
     <section class="media-library feature-page">{@render tabs()}
-      <form onsubmit={event=>{event.preventDefault();if(tab==='search')void search();else void readFavorites();}}><div class="media-search collection-toolbar" role="toolbar" aria-label={tab==='search'?'搜索工具栏':'收藏工具栏'}><label class="search-box"><Icon name="search" size={16}/>{#if tab==='search'}<input aria-label="搜索短剧" placeholder="搜索短剧" bind:value={query}/>{:else}<input aria-label="筛选收藏" placeholder="筛选收藏" bind:value={favoritesQuery}/>{/if}</label><button type="button" class="icon-button" aria-label={listView==='list'?'切换图标视图':'切换列表视图'} title={listView==='list'?'图标视图':'列表视图'} onclick={toggleView}><Icon name={listView==='list'?'grid':'list'} size={15}/></button><button type="submit" class="icon-button" aria-label={tab==='search'?'搜索':'刷新收藏'} title={tab==='search'?'搜索':'刷新收藏'} disabled={tab==='search'?busy||!query.trim():account.operation==='pending'||favoriteRemovals.length>0}><Icon name={tab==='search'?'search':'refresh'} size={15}/></button></div></form>
+      <form onsubmit={event=>{event.preventDefault();if(tab==='search')void search();else void readFavorites();}}><div class="media-search collection-toolbar" role="toolbar" aria-label={tab==='search'?'搜索工具栏':'收藏工具栏'}><label class="search-box"><Icon name="search" size={16}/>{#if tab==='search'}<input aria-label="搜索短剧" placeholder="搜索短剧" bind:value={query}/>{:else}<input aria-label="筛选收藏" placeholder="筛选收藏" bind:value={favoritesQuery}/>{/if}</label><button type="button" class="icon-button" aria-label={listView==='list'?'切换图标视图':'切换列表视图'} title={listView==='list'?'图标视图':'列表视图'} onclick={toggleView}><Icon name={listView==='list'?'grid':'list'} size={15}/></button><button type="submit" class="icon-button" aria-label={tab==='search'?'搜索':'刷新收藏'} title={tab==='search'?'搜索':'刷新收藏'} disabled={tab==='search'?busy||!query.trim():account.operation==='pending'||favoriteChanges.length>0}><Icon name={tab==='search'?'search':'refresh'} size={15}/></button></div></form>
       {#key tab==='favorites'?`favorites:${favoritesRevision}`:tab}
       {#if listView==='grid'}
       <div class="favorites-grid">{#each visibleItems as item (item.id)}<article class="favorite-tile"><button class="cover-open" aria-label={`播放${item.title}`} onclick={()=>open(item)}><Cover active={active&&live&&item.has_cover!==false} title={item.title} cached={tab==='favorites'?coverCache.get(item.id):undefined} load={()=>readCover(item.id)}/><strong title={item.title}>{item.title}</strong><span class="item-description">{watchedLabel(history[item.id])}{item.episodes?` · 共 ${item.episodes} 集`:''}</span></button><button class="grid-favorite" aria-label={isFavorite(item.id)?`取消收藏${item.title}`:`收藏${item.title}`} disabled={favoriteDisabled(item.id)} onclick={()=>favorite(item)}><Icon name="star" size={15} filled={isFavorite(item.id)}/></button></article>{/each}</div>

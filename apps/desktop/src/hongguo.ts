@@ -80,3 +80,9 @@ export function coverPixels(data:CoverData):Uint8ClampedArray<ArrayBuffer>|undef
  try{const bytes=atob(data.rgba);if(bytes.length!==data.width*data.height*4)return;return Uint8ClampedArray.from(bytes,c=>c.charCodeAt(0));}catch{return;}
 }
 export function watchedLabel(record?:{episode:number}):string{return record&&Number.isInteger(record.episode)&&record.episode>0?`看到第 ${record.episode} 集`:'暂无观看记录';}
+
+export type FavoriteChange = {item:Item;value:boolean};
+export function pendingFavorites(items:Item[],changes:FavoriteChange[]):Item[]{
+  return [...items.filter(item=>!changes.some(change=>change.item.id===item.id&&!change.value)),
+    ...changes.filter(change=>change.value&&!items.some(item=>item.id===change.item.id)).map(change=>change.item)];
+}

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {progressRefresh,newerProgress,coverPixels,watchedLabel,filterFavorites,loginPending,adjacent,message,qualityLabels,favoriteValue,playbackDetails,playerPreferences,danmakuTimeline} from '../src/hongguo.ts';
+import {pendingFavorites,progressRefresh,newerProgress,coverPixels,watchedLabel,filterFavorites,loginPending,adjacent,message,qualityLabels,favoriteValue,playbackDetails,playerPreferences,danmakuTimeline} from '../src/hongguo.ts';
 test('progress refresh observes the away threshold and failed-query cooldown',()=>{
   assert.equal(progressRefresh(0,undefined,false,undefined),'initial');
   assert.equal(progressRefresh(30_000,1,true,undefined),undefined);
@@ -85,4 +85,13 @@ test('cover pixels are bounded and viewing labels use actual episode records',()
  assert.deepEqual(coverPixels({width:1,height:1,rgba:'/wAA/w=='}),new Uint8ClampedArray([255,0,0,255]));
  for(const data of [{width:241,height:1,rgba:''},{width:1,height:361,rgba:''},{width:1,height:1,rgba:'AA=='},{width:1,height:1,rgba:'invalid'}])assert.equal(coverPixels(data),undefined);
  assert.equal(watchedLabel({episode:3}),'看到第 3 集');assert.equal(watchedLabel(),'暂无观看记录');assert.equal(watchedLabel({episode:0}),'暂无观看记录');
+});
+
+test('pending favorites combine additions and removals without mutating confirmed items',()=>{
+  const first={id:'1',title:'first',episodes:1},second={id:'2',title:'second',episodes:2},third={id:'3',title:'third',episodes:3};
+  const items=[first,second];
+  assert.deepEqual(pendingFavorites(items,[{item:first,value:false},{item:third,value:true}]),[second,third]);
+  assert.deepEqual(pendingFavorites(items,[{item:second,value:true}]),items);
+  assert.deepEqual(pendingFavorites(items,[]),[first,second]);
+  assert.deepEqual(items,[first,second]);
 });
