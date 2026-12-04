@@ -76,7 +76,7 @@
     return data;
   }
   let favoritesReady=$state(false);let favoritesPending=$state(false);
-  let syncingProgress=false;
+  let syncingProgress:number|undefined;
   let syncAfterFavorites:ProgressRefresh|undefined;
   function isFavorite(id:string|undefined){return !!id&&optimisticFavorites.some(item=>item.id===id);}
   function favoriteDisabled(id:string){return favoriteChanges.some(change=>change.item.id===id);}
@@ -149,7 +149,7 @@
   }
   function detach(){danmakuSession=undefined;seeking=null;resetBoost();cancelMetadata?.();stopFrames();frameTarget=null;playing=false;buffering=false;if(video){video.pause();video.removeAttribute('src');video.load();}source=undefined;}
   export async function suspend(retain=false){
-    syncAfterFavorites=undefined;clearResumeUpdate();
+    syncAfterFavorites=undefined;syncingProgress=undefined;clearResumeUpdate();
     if(contentLive){contentLive=false;awaySince=performance.now();}
     const wasLive=live;resetBoost();live=false;epoch++;playRequest++;clearTimeout(timer);timer=undefined;
     if(favoritesPending){favoritesReady=false;favoritesPending=false;}
@@ -194,7 +194,7 @@
             captureHandoff(selected.id);
             await syncProgress(refresh,session);
           }
-          if(valid(ticket)){
+          if(valid(ticket)&&lease===session&&mode==='player'){
             await attach(await raw<Playback>('playback.resume',{session}),ticket,startAt);
             if(valid(ticket)&&account.operation==='pending')poll(ticket);
           }
@@ -278,11 +278,16 @@
     if(!favoritesReady)await readFavorites(refresh);else if(refresh)await syncProgress(refresh);
   }
   async function syncProgress(refresh:ProgressRefresh,session?:number){
-    if(favoriteChanges.length||favoritesPending||syncingProgress||account.operation==='pending'){syncAfterFavorites=refresh;return;}
     const ticket=epoch;
+    if(account.operation==='pending')poll(ticket);
+    // Keep the suspended player and its session until the sync can be submitted.
+    while(valid(ticket)&&(favoriteChanges.length||favoritesPending||syncingProgress!==undefined||account.operation==='pending')){
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    if(!valid(ticket)||(session!==undefined&&(session!==lease||mode!=='player')))return;
     const series=refresh==='handoff'&&account.progress_choice?handoffTarget?.series:undefined;
     const args=account.progress_handoff?{automatic:true,handoff:refresh==='handoff',...(session===undefined?{}:{session}),...(series===undefined?{}:{series})}:{};
-    syncingProgress=true;
+    syncingProgress=ticket;
     try{
       const data=await raw<Account>('progress.sync',args);if(!valid(ticket))return;
       syncStarted=true;acceptAccount({...data,operation_method:'progress.sync'});if(data.operation==='pending')poll(ticket);
@@ -290,7 +295,7 @@
       if(!valid(ticket))return;
       clearResumeUpdate();
       if(!/account_busy|player_busy|stale_|inactive_/.test(String(error)))reportSyncFailure();
-    }finally{syncingProgress=false;if(valid(ticket))void sendFavoriteChange();}
+    }finally{if(syncingProgress===ticket)syncingProgress=undefined;if(valid(ticket))void sendFavoriteChange();}
   }
   function poll(ticket:number){
     clearTimeout(timer);

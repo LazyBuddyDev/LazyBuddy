@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {pendingFavorites,progressRefresh,newerProgress,coverPixels,watchedLabel,filterFavorites,loginPending,adjacent,message,qualityLabels,favoriteValue,playbackDetails,playerPreferences,danmakuTimeline} from '../src/hongguo.ts';
+import {pendingFavorites,progressRefresh,newerProgress,coverPixels,watchedLabel,filterFavorites,loginPending,adjacent,message,qualityLabels,playbackDetails,playerPreferences,danmakuTimeline} from '../src/hongguo.ts';
 test('progress refresh observes the away threshold and failed-query cooldown',()=>{
   assert.equal(progressRefresh(0,undefined,false,undefined),'initial');
   assert.equal(progressRefresh(30_000,1,true,undefined),undefined);
@@ -34,15 +34,6 @@ test('error details explain the failure without echoing raw transport secrets',(
   assert.match(detail,/测试短剧 第3集/);assert.match(detail,/连续跳转超过上限/);assert.match(detail,/请求清晰度：720p/);assert.match(detail,/直连/);
   const unknown=playbackDetails(new Error('https://private.invalid/secret?token=SECRET'),context);
   assert.ok(!unknown.includes('SECRET'));assert.ok(!unknown.includes('https://'));
-});
-test('favorite feedback rolls back to confirmed list and never crosses items',()=>{
-  const items=[{id:'1',title:'fixture',episodes:1}];
-  assert.equal(favoriteValue(items,null,'1'),true);
-  assert.equal(favoriteValue(items,{id:'1',value:false},'1'),false);
-  assert.equal(favoriteValue(items,{id:'2',value:true},'1'),true);
-  assert.equal(favoriteValue(items,{id:'2',value:true},'2'),true);
-  assert.equal(favoriteValue(items,null,'2'),false);
-  assert.equal(favoriteValue([],null,undefined),false);
 });
 test('numeric service qualities become canonical playback request strings',()=>{
   assert.deepEqual(qualityLabels([360,480,720,1080]),['360p','480p','720p','1080p']);

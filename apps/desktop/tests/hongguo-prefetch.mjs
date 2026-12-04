@@ -122,6 +122,35 @@ try{
  await restored.getByRole('button',{name:'播放连播样例',exact:true}).click();
  await assertRemotePosition(restored);
  await restored.close();
+ // A stale sync must neither block nor unlock a newer page's request.
+ const lifecycle=await browser.newPage();
+ await lifecycle.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/hongguo-prefetch-fixture.html?handoff&hold-sync`);
+ await lifecycle.waitForFunction(()=>fixture.syncHeld());
+ await lifecycle.evaluate(()=>fixture.visible(false));
+ await lifecycle.evaluate(()=>fixture.visible(true,30_000));
+ await lifecycle.waitForFunction(()=>fixture.calls.filter(c=>c.method==='progress.sync').length===2,{},{timeout:3000});
+ await lifecycle.evaluate(()=>fixture.releaseOneSync());
+ await lifecycle.getByRole('button',{name:'收藏',exact:true}).click();
+ await lifecycle.getByRole('button',{name:'取消收藏连播样例',exact:true}).click();
+ await lifecycle.waitForTimeout(150);
+ assert.equal(await lifecycle.evaluate(()=>fixture.calls.some(c=>c.method==='favorites.set')),false,'old completion cannot unlock the current sync');
+ await lifecycle.evaluate(()=>fixture.releaseSync());
+ await lifecycle.waitForFunction(()=>fixture.calls.some(c=>c.method==='favorites.set'));
+ await lifecycle.close();
+ const deferred=await browser.newPage();
+ await deferred.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/hongguo-prefetch-fixture.html?handoff`);
+ await deferred.getByRole('button',{name:'收藏',exact:true}).click();
+ await deferred.getByRole('button',{name:'播放连播样例',exact:true}).click();
+ await deferred.waitForFunction(()=>document.querySelector('video')?.currentTime>.05);
+ await deferred.getByRole('button',{name:'取消收藏',exact:true}).click();
+ await deferred.evaluate(()=>fixture.visible(false));
+ await deferred.evaluate(()=>fixture.phoneProgress(2));
+ await deferred.evaluate(()=>fixture.visible(true,30_000));
+ await deferred.getByRole('group',{name:'选择续播断点'}).waitFor({timeout:5000});
+ const deferredCalls=await deferred.evaluate(()=>fixture.calls.filter(c=>['progress.sync','playback.resume'].includes(c.method)));
+ assert.deepEqual(deferredCalls.filter(c=>c.method==='progress.sync').at(-1).args,{automatic:true,handoff:true,session:1,series:'1'});
+ assert.equal(deferredCalls.at(-1).method,'playback.resume','handoff must be submitted before resuming the suspended session');
+ await deferred.close();
  for(const choice of ['remote','local','late','leave']){
   const late=choice==='late';
   const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(String(e)));

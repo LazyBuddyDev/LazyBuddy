@@ -9,9 +9,10 @@
   if(handoff)Object.defineProperty(performance,'now',{value:()=>clock()+offset});
   let result:{episode:number;time:number;updated:number}|undefined;
   let local:{episode:number;time:number;updated:number}|undefined;
-  let pending=false;
-  const fixture={calls:[] as any[],notices:[] as string[],async visible(value:boolean,elapsed=0){offset+=elapsed;active=value;await tick();},async settings(value:boolean){active=false;await tick();accountOnly=value;active=true;},nextReady:()=>next===current+1&&performance.now()>=warmAt,
-    phoneProgress(episode:number){result={episode,time:2.125,updated:Date.now()/1000+1};},syncPending:()=>pending};
+  let pending=false, favoritePending=false;
+  let syncReleases:(()=>void)[]=[];let holdSync=new URLSearchParams(location.search).has('hold-sync');let suspended=false;
+  const fixture={calls:[] as any[],notices:[] as string[],async visible(value:boolean,elapsed=0){offset+=elapsed;if(!value)suspended=true;active=value;await tick();},async settings(value:boolean){active=false;await tick();accountOnly=value;active=true;},nextReady:()=>next===current+1&&performance.now()>=warmAt,
+    phoneProgress(episode:number){result={episode,time:2.125,updated:Date.now()/1000+1};},releaseOneSync(){syncReleases.shift()?.();},releaseSync(){holdSync=false;for(const release of syncReleases.splice(0))release();},syncHeld:()=>syncReleases.length>0,syncPending:()=>pending};
   (window as any).fixture=fixture;
   const snapshot=()=>({session,series:'1',episode:current,loading:performance.now()<readyAt,prepared:performance.now()>=readyAt,episodes:[1,2,3],available_qualities:[360],danmaku:true,resource:performance.now()>=readyAt?{url:`/tests/prefetch-fixture.mp4?episode=${current}`,mime:'video/mp4'}:null});
   (window as any).__TAURI_INTERNALS__={invoke:async(command:string,request:any)=>{
@@ -19,9 +20,13 @@
     if(method==='account.restore')return {state:'signed_in',name:'样例',progress_handoff:handoff,progress_choice:handoff};
     if(method==='progress.read')return {history:{}};
     if(method==='progress.sync'){
+      if(holdSync)await new Promise<void>(resolve=>syncReleases.push(resolve));
+      if(args.handoff&&(!suspended||args.session!==session))throw new Error('player_busy');
       pending=!!args.handoff;
       return {state:'signed_in',operation:pending?'pending':null,history:restored?{1:{episode:2,time:2.125,updated:Date.now()/1000}}:{}};
     }
+    if(method==='favorites.set'){favoritePending=true;return {state:'signed_in',operation:'pending',operation_method:'favorites.set'};}
+    if(method==='account.status'&&favoritePending){favoritePending=false;return {state:'signed_in',operation:null,operation_method:'favorites.set'};}
     if(method==='account.status'&&pending){
       if(!result)return {state:'signed_in',operation:'pending',operation_method:'progress.sync'};
       pending=false;return {state:'signed_in',operation:null,operation_method:'progress.sync',history:{1:result},
@@ -36,6 +41,8 @@
       const reused=enabled&&next===args.episode;readyAt=reused?warmAt:performance.now()+delay;current=args.episode;session++;next=undefined;return snapshot();
     }
     if(method==='playback.prefetch'){if(enabled&&next===undefined){next=current+1;warmAt=performance.now()+delay;}return snapshot();}
+    if(method==='playback.suspend')suspended=true;
+    if(method==='playback.resume')suspended=false;
     if(method==='playback.prefetch_cancel'||method==='playback.suspend'||method==='playback.close'){next=undefined;return snapshot();}
     if(method==='playback.checkpoint'){local={episode:current,time:args.position,updated:Date.now()/1000};return snapshot();}
     if(method==='playback.status'||method==='playback.resume')return snapshot();
