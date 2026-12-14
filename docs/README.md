@@ -1,10 +1,10 @@
 # 文档导航
 
-第一次使用从[项目README](../README.md)开始；开发前阅读[维护规范](../AGENTS.md)。文件归位统一按[文件放置规范](file-layout.md)执行，当前未完成任务及接手信息查看[TASKS](../TASKS.md)。
+[开始使用](../README.md) · [维护指南](../AGENTS.md) · [待续任务](../TASKS.md)
 
 | 要做什么 | 说明 |
 | --- | --- |
-| 判断一个文件应该放哪里 | [文件放置规范](file-layout.md)，含[开发方案模板](file-layout.md#开发方案) |
+| 文件归位与方案交接 | [文件放置规范](file-layout.md) · [开发方案](file-layout.md#开发方案) |
 | 预览和执行本地工作区清理 | [工作区清理](file-layout.md#工作区清理) |
 | 理解宿主、模块和独立服务的边界 | [架构](architecture.md) |
 | 开发一致的外观、控件和公共交互 | [UI规范](ui-guidelines.md) |
@@ -21,10 +21,8 @@
 
 新增小说来源前，遵循阅读服务的[来源接入与验收规范](https://github.com/LazyBuddyDev/reader-service/blob/main/docs/module-api.md#来源接入与验收规范)，分别验证网页、App等实际接入端的免费范围与章节权限。
 
-`index.html`和`icon.svg`用于公开站点；`modules/`和`updates/`用于已发布机器端点。签名文件按原字节维护，不作为普通文档排版或清理。
-
 ## 下载站点
 
-下载页源文件为`index.html`，通过[GitHub Pages](https://lazybuddydev.github.io/LazyBuddy/)提供。页面为纯静态HTML/CSS，无构建依赖；`.nojekyll`关闭Jekyll处理。下载按钮指向GitHub Release的EXE安装程序，版本、包大小与发布说明应在发版时一起核对。
+[下载站点](https://lazybuddydev.github.io/LazyBuddy/) 使用静态 [index.html](index.html) 和 icon.svg，.nojekyll 关闭 Jekyll。发版核对 Release 安装程序链接、版本、大小和说明。
 
-站点已在上述地址托管。若需重新配置，在仓库Settings → Pages选择“Deploy from a branch”、`main`分支和`/docs`目录，参见[GitHub Pages发布源说明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。后续提交推送后由Pages发布；仅本地修改不会更新在线站点。必须发布完整`docs`目录，保留`modules/`和`updates/`及其签名的精确字节，不能只上传下载页覆盖现有机器端点。
+[GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) 从 main 分支的 /docs 发布。推送时保留完整目录，尤其是 `modules/`、`updates/` 及其签名的精确字节。

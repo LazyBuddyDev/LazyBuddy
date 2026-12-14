@@ -22,7 +22,7 @@
 
 ---
 
-LazyBuddy 是你的桌面摸鱼搭子，把喜欢的消遣放在手边。功能按需安装，想歇一会就呼出，忙起来就贴边收起，让摸鱼也有自己的节奏。
+用快捷键呼出 LazyBuddy，看看新闻、短剧、小说或 B 站视频。忙起来时把窗口贴边收起。
 
 ## 为什么用 LazyBuddy
 
@@ -39,22 +39,22 @@ LazyBuddy 是你的桌面摸鱼搭子，把喜欢的消遣放在手边。功能�
 **[前往下载页 →](https://lazybuddydev.github.io/LazyBuddy/)**　或直接下载 **[Windows x64 安装程序](https://github.com/LazyBuddyDev/LazyBuddy/releases/download/v1.0.18/LazyBuddy-Setup-windows-x86_64.exe)**。
 
 1. 运行 EXE 安装向导，选择新的安装目录。界面需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download-section)，基础宿主不需要 Python、Go 或媒体 SDK。
-2. 打开「功能」，选择需要的功能，再从左上角下拉菜单切换。目前提供新闻速览、红果短剧、小说阅读和B站视频。
+2. 在「功能」中按需安装新闻速览、红果短剧、小说阅读或 B 站视频，从左上角菜单切换。小说支持本地 TXT、EPUB 和在线阅读。B 站支持扫码登录、搜索、推荐、关注动态和选集。
 3. 在设置中调整外观与快捷键。窗口的「×」隐藏到托盘；彻底退出使用托盘菜单中的「退出」。
 
-目前仅支持 **Windows x64**。Release 中的 ZIP 用于应用内部更新，首次安装请使用 EXE。1.0.7 及更早版本升级到 1.0.18 需先退出并卸载原宿主，再手动安装一次；默认保留设置、账号与共享模块。详见[安装与卸载](docs/uninstall.md)及[发布说明](https://github.com/LazyBuddyDev/LazyBuddy/releases/tag/v1.0.18)。
+仅支持 **Windows x64**。首次安装用 EXE，ZIP 供应用内部更新。1.0.7 及更早版本需先退出并[卸载原宿主](docs/uninstall.md)，再手动安装新版一次。默认保留设置、账号与共享模块。
 
-用户已确认新版红果的真实账号跨端续播和取消收藏验收通过。历史短剧取源故障仍待复现定位。当前限制见[发布说明](https://github.com/LazyBuddyDev/LazyBuddy/releases/tag/v1.0.18)。
+红果部分短剧曾出现取源失败，仍待复现。已知限制见[发布说明](https://github.com/LazyBuddyDev/LazyBuddy/releases/tag/v1.0.18)。
 
 ## 从源码运行
 
 准备 Rust/MSVC、Windows SDK、Node.js 24 和 WebView2 Runtime，然后在仓库根目录运行统一入口：
 
-```powershell
-.\start.bat
+```bash
+./start.bat
 ```
 
-仅构建使用 `-BuildOnly`，发布构建加 `-Release`。构建前会正常退出本项目对应实例；构建失败不会启动旧产物。前端资源嵌入 EXE，可选功能仍通过模块管理安装。小说功能支持本地TXT/EPUB及在线阅读；B站功能提供搜索、扫码登录、推荐、关注动态和选集，均在应用的“功能”入口按需安装。更多参数与开发包用法见[构建与 CLI](docs/cli.md)。
+仅构建加 `-BuildOnly`，发布构建加 `-Release`。脚本会正常退出目标实例，构建失败时不会启动旧程序。参数与开发包用法见[构建与 CLI](docs/cli.md)。
 
 ## 文档与参与
 

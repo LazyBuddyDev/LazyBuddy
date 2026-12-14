@@ -1,6 +1,6 @@
 # 宿主与模块架构
 
-LazyBuddy是Windows x64的Tauri/Svelte桌面宿主。前端资源嵌入EXE，WebView2负责界面和浏览器视频呈现；宿主通过Rust桥调用独立服务，不加载任意脚本插件或业务源码。
+LazyBuddy 是 Windows x64 桌面宿主（Tauri 2、Svelte 5、TypeScript、Rust）。前端嵌入 EXE，WebView2 呈现界面和视频。Rust 桥调用独立服务，不加载任意脚本或业务源码。旧 BriefDock 和旧宿主无需迁移，保留本机数据与凭据。
 
 ## 仓库所有权
 
@@ -33,9 +33,9 @@ LazyBuddy是Windows x64的Tauri/Svelte桌面宿主。前端资源嵌入EXE，Web
 
 ## 安装与调用
 
-基础宿主不包含业务服务或Python、Go、GStreamer。模块管理器从可信目录验签，核对ZIP哈希、大小、路径、目标平台与精确依赖后，准备整组不可变版本目录并原子激活注册表。
+基础宿主不含业务服务、Python、Go 或 GStreamer。模块管理器按[安装与信任](module-api.md#安装与信任)校验整组依赖并原子激活。
 
-开发版与安装版通过同一Windows用户的公共模块目录复用已安装功能和运行时。服务客户端按清单启动包内入口，拥有其进程树，使用私有JSON Lines会话。宿主不通过工作区相对路径寻找服务实现或构建SDK。包与进程约定见[模块契约](module-api.md)。
+同一 Windows 用户的开发版与安装版默认[共享模块](cli.md)。客户端按清单启动包内入口，管理进程树并建立私有 JSON Lines 会话，不从工作区查找服务源码或构建 SDK。
 
 ## 页面与生命周期
 

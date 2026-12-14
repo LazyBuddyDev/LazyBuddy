@@ -1,26 +1,16 @@
 # LazyBuddy 维护指南
 
-Windows x64 桌面宿主，唯一入口为 `apps/desktop`（Tauri 2、WebView2、Svelte 5、TypeScript、Rust）。前端嵌入 EXE，Windows 行为集中在 [platform.rs](apps/desktop/src-tauri/src/platform.rs)。不支持 macOS。旧 BriefDock 和旧宿主无需迁移，保留本机数据与凭据。
+LazyBuddy 是 Windows x64 桌面宿主，唯一入口为 `apps/desktop`。按[架构](docs/architecture.md)定位源码，从[文档导航](docs/README.md)选读相关契约。[TASKS.md](TASKS.md)记录待续功能。
 
-## 改动归属
+## 改动边界
 
-按[架构与源码入口](docs/architecture.md)定位仓库，从[文档导航](docs/README.md)选读相关契约。[TASKS.md](TASKS.md)只记未完成的功能任务。
+- 宿主负责公共界面、设置、更新和 API 调度，未安装服务或可选运行时也能启动。耗时操作放在后台，设置按序原子保存，读取失败保留原文件，正常退出等待收尾。
+- 业务数据、取源和解码归[独立服务](docs/README.md#服务契约)。按[模块契约](docs/module-api.md)接入。服务运行内容变化时，在所属仓库生成新版本完整包，连同缺少的精确依赖按[开发包约定](docs/cli.md#开发包与统一启动)暂存。
+- 复用[公共控件](docs/ui-guidelines.md)。仅当前可见根页面工作，离页或隐藏时按[页面生命周期](docs/architecture.md#页面与生命周期)停止旧任务并隔离迟到结果。托盘、热键和应用更新独立运行。
 
-- **宿主**负责界面、窗口、通用设置、更新与 API 调度，未装业务服务和可选运行时也能启动。设置与更新的耗时工作放在后台。设置按序原子保存，读取失败保留原文件，正常退出等待保存和服务收尾。遵循[日志与诊断约定](docs/module-api.md#宿主日志与服务诊断)。
-- **独立服务**负责业务数据、取源、解码运行时及专用构建测试。按[服务契约](docs/README.md#服务契约)处理字段、事务、权限和验证。跨仓库只通过版本化 API、完整包或显式提供的宿主二进制集成。
-- **功能包**须能独立安装、更新和卸载。复用宿主支持的 API 与页面模板，遵守[模块契约](docs/module-api.md)的精确依赖、不可变包、校验和原子激活要求。服务运行内容变更时，在所属仓库生成新版本完整包，连同缺少的依赖暂存到 `target/packages/development/<id>/<version>` 供 BAT 安装。
+## 构建与验证
 
-## 页面与生命周期
-
-- 平级根页面分别管理请求、数据与专属偏好，共用窗口、主题、托盘、热键和通用设置。页签、工具栏、媒体控件、焦点和提示复用 [UI 规范](docs/ui-guidelines.md)中的公共样式与组件。
-- 最多一个可见根页面工作。切换、进入设置、隐藏、最小化或贴边收起时按[页面生命周期](docs/architecture.md#页面与生命周期)停止派发，隔离迟到结果。浏览器媒体隐藏时停止读取，离页释放会话，恢复后保持暂停。托盘、热键和应用更新继续工作。
-- 关闭窗口只隐藏到托盘。正常退出用托盘“退出”或 CLI 宿主命令 `app.quit`。测试收尾只退出本次隔离实例。
-
-## 按任务验收
-
-- **纯文档**只查导航、链接、相关示例入口和已签名文件字节完整性。
-- **构建与启动**用根目录 [start.bat](start.bat)，只构建加 `-BuildOnly`。目标 EXE 占用时由[构建入口](docs/cli.md)正常退出路径匹配的本项目实例，等待后直接构建，保留其他安装实例。退出或构建失败即停止，不启动旧产物。
-- **行为改动**按[定向验证](docs/testing.md)覆盖受影响入口与共享边界，新增功能补单元测试。开发版与安装版默认共享模块，测试隔离实例、数据目录和[凭据作用域](docs/module-api.md#账号与媒体边界)，保护真实账号与设置。
-- **验收证据**只报告相关项。区分构建、样例、真实接口、实际媒体、视觉和发布。验证播放按问题核对帧时间、声音或音画同步，不能仅凭控件状态判定成功。
-- **文件保护**按[文件放置规范](docs/file-layout.md)归位，验证脚本回收本次产物。`target/service-exports/` 下的独立 Git 仓库是源码，保护未推送提交，重新导出使用新目录。[清理](docs/file-layout.md#工作区清理)先预览，禁止 `cargo clean` 或清空整个 `target`。
-- **安装与发布**遵守[文件归属与数据保留](docs/uninstall.md)。功能包与正式宿主分别按[模块分发](docs/module-distribution.md)和[应用更新](docs/app-updates.md)处理升级兼容、签名、发布及线上验收。已发布签名端点保留精确字节。
+- 用根目录 [start.bat](start.bat) 构建和启动，仅构建加 `-BuildOnly`。保留其他安装实例。开发版与安装版默认共享模块，测试隔离实例、数据目录和凭据。关闭窗口仅隐藏，收尾通过托盘退出或 `app.quit` 退出本次隔离实例。
+- 新功能补单元测试。按影响范围和风险选择[验证方式](docs/testing.md)，说明实测结果与未覆盖部分。播放验收按问题核对真实帧、声音或音画同步。
+- 按[文件放置规范](docs/file-layout.md)管理产物。[清理](docs/file-layout.md#工作区清理)先预览，禁止 `cargo clean` 或清空整个 `target`。`target/service-exports/` 下的独立 Git 仓库是源码，保护未推送提交，重新导出用新目录。
+- 分发遵循[模块签名](docs/module-distribution.md)、[应用更新](docs/app-updates.md)和[安装卸载](docs/uninstall.md)约定。保留已发布签名端点的原始字节。
